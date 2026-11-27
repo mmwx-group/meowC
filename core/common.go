@@ -172,6 +172,12 @@ func patchSelectGroup(mapping map[string]string) {
 			continue
 		}
 
+		// MeowX：保存的节点已不在组里（订阅更新后改了名）时不设，见 meowSelectable。
+		// 不改用 Set：Fallback.Set 遇到不可用的成员会同步测速，最多阻塞 5 秒
+		if !meowSelectable(outbound.ProxyAdapter, selected) {
+			continue
+		}
+
 		selector.ForceSet(selected)
 	}
 }

@@ -624,8 +624,8 @@ ProxyCardState _getProxyCardState(
     return proxyDelayState;
   }
   final group = groups[index];
-  final currentSelectedName = group.getCurrentSelectedName(
-    selectedMap[proxyDelayState.proxyName] ?? '',
+  final currentSelectedName = group.currentSelected(
+    selectedMap[proxyDelayState.proxyName],
   );
   if (currentSelectedName.isEmpty) {
     return proxyDelayState;
@@ -667,17 +667,18 @@ String? getSelectedProxyName(Ref ref, String groupName) {
   final group = ref.watch(
     groupsProvider.select((state) {
       final group = state.getGroup(groupName);
-      return group == null ? null : (group.type, group.now);
+      // 第三项：保存的选择还在不在组里（不在时显示内核实际在用的成员，见 GroupExt.remembers）
+      return group == null ? null : (group.type, group.now, group.remembers(proxyName));
     }),
   );
   if (group == null) return null;
-  final (type, now) = group;
+  final (type, now, remembered) = group;
   // 选择规则只有 Group 的扩展方法那一份，借一个只带这两个字段的 Group 来算
   return Group(
     name: groupName,
     type: type,
     now: now,
-  ).getCurrentSelectedName(proxyName ?? '');
+  ).getCurrentSelectedName(remembered ? proxyName! : '');
 }
 
 @riverpod

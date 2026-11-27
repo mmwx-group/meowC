@@ -321,6 +321,13 @@ extension GroupExt on Group {
     }
     return proxyName.isNotEmpty ? proxyName : realNow;
   }
+
+  /// 保存的选择 [saved] 还是不是这个组的成员。订阅更新后节点改了名或被去掉时不是：
+  /// 保存的选择留着（节点回来还能选回它，见 syncSelectionsFromCore），界面显示内核实际在用的成员。
+  bool remembers(String? saved) => saved != null && saved.isNotEmpty && all.any((proxy) => proxy.name == saved);
+
+  /// 同 [getCurrentSelectedName]，保存的选择已不在组里时按没保存过算
+  String currentSelected(String? saved) => getCurrentSelectedName(remembers(saved) ? saved! : '');
 }
 
 @immutable
