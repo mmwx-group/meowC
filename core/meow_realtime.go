@@ -23,6 +23,8 @@ import (
 //   - 订阅变更：内核回调 → 记进待更新队列（落盘 <数据目录>/realtime-pending.json）+ 推一条 meowSubChanged 消息。
 //     Dart 收到后取队列（op=pending）、重拉、处理完再 ack；界面不在时消息没人收，队列留着，界面回来（启动 / 回前台）再补。
 //     内核把通知过的 rev 记成「已知」、不会再通知第二次，所以队列必须在这一侧留住，不能只靠那条消息。
+//   - 主控通知的素材（MeowX 仓库 Design/panel-notices.md）：内核回调（推送来的入口切换、带标题的消息）→ 推一条 meowPanelEvent 消息，
+//     文字、开关、节流与发系统通知都在 Dart（lib/meowx/state/panel_notices.dart）。界面不在时没人收，丢了就丢了：通知只说「刚发生的事」。
 //   - 其余：status（各通道状态）/ entries（入口覆盖表，节点详情显示）/ note（刚拉过的订阅 rev）/ clear（退出登录清入口覆盖）/
 //     kick（换网；安卓由 VPN 服务的换网回调经 netreset 叫，不用 Dart）。
 
@@ -30,6 +32,9 @@ const meowRealtimeMethod Method = "meowRealtime"
 
 // meowSubChangedMessage 订阅变更推给 Dart 的消息类型（data = {base, key, rev}）
 const meowSubChangedMessage MessageType = "meowSubChanged"
+
+// meowPanelEventMessage 主控通知的素材推给 Dart 的消息类型（data = panelrt.NoticeEvent）
+const meowPanelEventMessage MessageType = "meowPanelEvent"
 
 // pendingMaxAge 队列里放了这么久还没被 Dart 处理的丢掉（7 天，与入口覆盖表的过期同长）
 const pendingMaxAge = 7 * 24 * time.Hour
@@ -81,6 +86,7 @@ func newRealtimeBridge() *realtimeBridge {
 
 func init() {
 	panelrt.SetSubscriptionCallback(func(base, key, rev string) { meowRT.subscriptionChanged(base, key, rev) })
+	panelrt.SetNoticeCallback(func(ev panelrt.NoticeEvent) { sendMessage(Message{Type: meowPanelEventMessage, Data: ev}) })
 }
 
 // meowRealtimeSetRunning 代理起停（hub.go 的 handleStartListener / handleStopListener 调）。

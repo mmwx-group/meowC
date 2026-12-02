@@ -340,3 +340,12 @@
 - `arb/intl_zh_CN.arb`、`intl_zh_TC.arb`、`intl_en.arb` + `lib/l10n/`（`intl_utils:generate` 重新生成）：加 `meshVia*`（气泡文案），去掉 `meshPathViaRelayAddr`（认不出中继设备时只写「经设备中继」、不带 IP）。
 - `lib/meowx/theme/meow_dialog.dart`：`showMeowPopover` 加可选的 `titleLeading`（标题前的小图标）。
 - 其余在 `lib/meowx/`：`state/tailscale_status.dart`（`peerRelayVia`、`meshShortName`）、`state/mesh_relay.dart`（中继名本机认出的优先、再用主控的；本机有这台但判不出时写「空闲」，不再拿主控旧记录顶上）、`panel/mesh_relay.dart`（`linkToIp`：本机到某台服务器的主控记录）、`config/mesh_whitelist.dart` + `state/mesh.dart`（记下白名单节点的 server、`pollEngine`）、`pages/proxies/mesh_badge.dart`（小标点开看链路的气泡）。测试 `test/meowx/pages/mesh_badge_test.dart` 等。
+
+## 2026-12-02 · 主控通知：实时通道的事件发成系统通知（分支 feat/panel-notices，五端同一份规格，MeowX 仓库 `Design/panel-notices.md`）
+- 内核子模块 `core/Clash.Meta`（meowx-core 分支 `feat/panel-notices` 479fa3c）：`component/panelrt` 新增 `SetNoticeCallback`——经 WS 推来、换上了的 `entry_failover`（带 IP 变没变 / 端口变没变 / 键在不在当前配置里）与带标题的不认识的消息交给外壳；连上时的快照、拉取来的不交。`entryoverride.Result` 多三项。
+- 桥层 `core/meow_realtime.go`：注册这个回调，推一条 `meowPanelEvent` 消息给 Dart（`type` 以 meow 开头，Bettbox 的消息分派不管它）。
+- `plugins/tray_manager/windows/tray_manager_plugin.cpp`：加方法 `displayBalloon`（托盘图标的气泡通知，Windows 10 起系统显示成 Toast；标题 63 字 / 正文 255 字以内）。Dart 侧不改插件，直接调它的通道。
+- `android/app/src/main/kotlin/com/appshub/bettbox/MainActivity.kt`：界面引擎多挂一个 `MeowXNoticePlugin`（新文件 `meowx/MeowXNoticePlugin.kt`：通道 `meowx/notice`，发到通知渠道「主控通知」（重要性：默认），点通知打开 App；`requestPermission` 弹安卓 13+ 的通知权限框）。`POST_NOTIFICATIONS` 清单里本来就有。
+- `pubspec.yaml`：`dbus` 从间接依赖写成直接依赖（Linux 上经会话总线调 `org.freedesktop.Notifications`，版本不变）。
+- `lib/models/meow.dart`：`MeowSettings.panelNotices`（缺省开）。
+- 其余在 `lib/meowx/`：纯逻辑 `panel/panel_notice.dart`（哪些事件通知、文字、同一个键 5 分钟一次的节流）；`state/system_notifier.dart`（各平台的出口）；`state/panel_notices.dart`（开关、接 `meowPanelEvent`、拨开开关时申请通知权限——安卓每次启动底层已申请过一次，不再自动弹第二次）；`state/realtime_sync.dart`（主控推送触发的重拉内容真变了就发「订阅已更新」）；「订阅同步」里的开关行「主控通知」（`pages/me/settings_rows.dart`）。界面不在时（安卓上 VPN 服务在后台跑）入口切换不通知；订阅变更等界面回来重拉后照样通知。测试 `test/meowx/panel/panel_notice_test.dart`、`test/meowx/state/panel_notices_test.dart`。

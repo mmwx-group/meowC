@@ -140,6 +140,10 @@ class TrayManagerPlugin : public flutter::Plugin {
   void TrayManagerPlugin::GetBounds(
       const flutter::MethodCall<flutter::EncodableValue>& method_call,
       std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
+  // MeowX: tray balloon (shown as a toast on Windows 10+), see DisplayBalloon.
+  void TrayManagerPlugin::DisplayBalloon(
+      const flutter::MethodCall<flutter::EncodableValue>& method_call,
+      std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
   // Called when a method is called on this plugin's channel from Dart.
   void HandleMethodCall(
       const flutter::MethodCall<flutter::EncodableValue>& method_call,
@@ -549,6 +553,41 @@ void TrayManagerPlugin::GetBounds(
   result->Success(flutter::EncodableValue(resultMap));
 }
 
+// MeowX: show a notification from the tray icon (title <= 63 chars, body <= 255
+// chars, longer text is cut). Windows 10+ renders it as a toast and keeps it in
+// the notification center. Used by lib/meowx/state/system_notifier.dart for
+// panel notices. Returns false when the tray icon is not there yet.
+// A copy of nid is used on purpose: leaving NIF_INFO in the shared struct would
+// show the balloon again on every later NIM_MODIFY (tooltip / icon updates).
+void TrayManagerPlugin::DisplayBalloon(
+    const flutter::MethodCall<flutter::EncodableValue>& method_call,
+    std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
+  if (!tray_icon_setted) {
+    result->Success(flutter::EncodableValue(false));
+    return;
+  }
+  const flutter::EncodableMap& args =
+      std::get<flutter::EncodableMap>(*method_call.arguments());
+
+  std::string title =
+      std::get<std::string>(args.at(flutter::EncodableValue("title")));
+  std::string body =
+      std::get<std::string>(args.at(flutter::EncodableValue("body")));
+
+  std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>> converter;
+  NOTIFYICONDATA info = nid;
+  info.uFlags = NIF_INFO;
+  info.dwInfoFlags = NIIF_USER;
+  info.hBalloonIcon = nid.hIcon;
+  StringCchCopy(info.szInfoTitle, _countof(info.szInfoTitle),
+                converter.from_bytes(title).c_str());
+  StringCchCopy(info.szInfo, _countof(info.szInfo),
+                converter.from_bytes(body).c_str());
+  bool shown = Shell_NotifyIcon(NIM_MODIFY, &info) != FALSE;
+
+  result->Success(flutter::EncodableValue(shown));
+}
+
 void TrayManagerPlugin::HandleMethodCall(
     const flutter::MethodCall<flutter::EncodableValue>& method_call,
     std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
@@ -564,6 +603,8 @@ void TrayManagerPlugin::HandleMethodCall(
     PopUpContextMenu(method_call, std::move(result));
   } else if (method_call.method_name().compare("getBounds") == 0) {
     GetBounds(method_call, std::move(result));
+  } else if (method_call.method_name().compare("displayBalloon") == 0) {
+    DisplayBalloon(method_call, std::move(result));
   } else {
     result->NotImplemented();
   }

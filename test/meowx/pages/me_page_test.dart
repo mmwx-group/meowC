@@ -620,6 +620,12 @@ void main() {
     expect(find.textContaining('192.168.31.120:7890'), findsNothing);   // 没开局域网时只列本机地址
     expect(find.textContaining('127.0.0.1:7890'), findsOneWidget);
     expect(find.text('代理应用'), findsOneWidget);
+    // 主控通知：订阅同步里的开关，缺省开，说明文字五端一致
+    expect(find.text('主控更新了订阅、切换了节点入口时发一条系统通知。同一件事 5 分钟内只提醒一次。'), findsOneWidget);
+    expect(_container(tester, SyncRows).read(meowSettingProvider).panelNotices, isTrue);
+    await tester.tap(find.text('主控通知'));
+    await tester.pump();
+    expect(_container(tester, SyncRows).read(meowSettingProvider).panelNotices, isFalse);
   });
 
   testWidgets('绕过代理 / DNS 劫持 / 排除域名：列出条目，点 × 删除', (tester) async {

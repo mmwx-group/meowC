@@ -16,8 +16,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../app/meow_tab.dart';
 import '../config/subscription_meta.dart';
 import '../panel/account.dart';
+import '../panel/panel_notice.dart';
 import '../panel/realtime.dart';
 import 'meow_settings.dart';
+import 'panel_notices.dart';
 import 'subscription_meta_store.dart';
 
 /// 订阅自动更新（规格 §3.3）的处理流程：取内核的待更新队列 → 每条算出要重拉的订阅档 → 逐个重拉（带 `mmwx-refresh: push`）
@@ -203,6 +205,8 @@ class RealtimeSync {
   }
 
   void start() {
+    // 主控通知：内核推来的入口切换 / 文字消息由它接（通道在这边配，所以跟着这边起）
+    ref.read(panelNoticesProvider);
     ref.listen<(String, String)>(meowSettingProvider.select((s) => (s.account.host, s.account.token)), (_, _) => replan());
     // 订阅档只看 id 与地址（拼成字符串比：freezed 列表的 == 只认同一个实例）；删掉的档顺带丢掉它记下的应答头。
     // 只丢「刚才还在、现在没了」的：导入新订阅时应答头先记下、档案后加进列表，不能按「不在列表里」去删
@@ -296,10 +300,20 @@ class RealtimeSync {
     final changed = before != await _readProfileFile(id);
     final controller = globalState.appController;
     final next = updated.copyWith(isUpdating: false);
-    if (changed && id == ref.read(currentProfileIdProvider)) {
+    final current = id == ref.read(currentProfileIdProvider);
+    if (changed && current) {
       controller.setProfileAndAutoApply(next);
     } else {
       controller.setProfile(next);
+    }
+    if (changed) {
+      // 主控通知「订阅已更新」：内容真换了才发；正在用这份、代理开着 = 换上新配置重新连接了
+      ref.read(panelNoticesProvider).post(
+        PanelNotice.subscriptionUpdated(
+          name: next.label ?? profile.label ?? id,
+          reconnected: current && ref.read(runTimeProvider) != null,
+        ),
+      );
     }
     commonPrint.log('MeowX: 主控推送订阅变更，已重拉「${profile.label ?? id}」${changed ? '（内容有变化）' : '（内容没变）'}');
   }

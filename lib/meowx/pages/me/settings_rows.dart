@@ -278,13 +278,14 @@ class LocalProxyRows extends ConsumerWidget {
   }
 }
 
-/// 订阅同步：同步间隔（po0 / GGY 加白挪到了「辅助功能」，见 pages/settings/assist_page.dart）。
+/// 订阅同步：同步间隔 + 主控通知（po0 / GGY 加白挪到了「辅助功能」，见 pages/settings/assist_page.dart）。
 class SyncRows extends ConsumerWidget {
   const SyncRows({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final hours = ref.watch(meowSettingProvider.select((s) => s.syncIntervalHours));
+    final notices = ref.watch(meowSettingProvider.select((s) => s.panelNotices));
     return MeRows(
       footer: '到期后下次进入 App 自动重拉当前订阅。',
       children: [
@@ -303,6 +304,13 @@ class SyncRows extends ConsumerWidget {
               );
             }
           },
+        ),
+        // 文字五端一致（MeowX 仓库 Design/panel-notices.md）；拨开时申请系统通知权限在 state/panel_notices.dart
+        MeSwitchRow(
+          label: '主控通知',
+          subtitle: '主控更新了订阅、切换了节点入口时发一条系统通知。同一件事 5 分钟内只提醒一次。',
+          value: notices,
+          onChanged: (v) => ref.read(meowSettingProvider.notifier).updateState((s) => s.copyWith(panelNotices: v)),
         ),
       ],
     );

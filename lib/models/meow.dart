@@ -373,6 +373,9 @@ abstract class MeowSettings with _$MeowSettings {
     /// 订阅同步间隔（小时），0 = 手动
     @Default(24) int syncIntervalHours,
 
+    /// 主控通知：主控更新了订阅、切换了节点入口时发一条系统通知（规格 MeowX 仓库 Design/panel-notices.md；缺省开，退出登录不清）
+    @Default(true) bool panelNotices,
+
     /// 推送服务直连（关闭「代理推送服务」= true：FCM / GMS / APNs 走 DIRECT）
     @Default(false) bool pushDirect,
 
