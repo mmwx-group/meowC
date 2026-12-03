@@ -263,8 +263,14 @@ class PanelClient {
       _masterPub = null;
       throw PanelException('主控响应无法解密，请重试');
     }
-    final decoded = json.decode(utf8.decode(plain));
     final status = res.statusCode ?? 200;
+    final Object? decoded;
+    try {
+      decoded = json.decode(utf8.decode(plain));
+    } on FormatException {
+      // 内层应答不是 JSON（老主控对不认识的路径回纯文本的 404）：只带回状态码，body 为空，由调用方按状态码说明
+      return (status: status, body: <String, dynamic>{});
+    }
     if (decoded is Map) return (status: status, body: decoded.cast<String, dynamic>());
     return (status: status, body: <String, dynamic>{'data': decoded});
   }

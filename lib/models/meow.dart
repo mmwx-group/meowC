@@ -166,8 +166,8 @@ enum MeowGlassTint {
   };
 }
 
-/// 自定义规则的动作：直连 / 代理 / 拒绝。「代理」固定走订阅的主代理组（兜底 MATCH 指向的组，推断见
-/// `lib/meowx/state/custom_rules.dart resolveMainProxyGroup`），与 iOS / macOS 同一口径。
+/// 本地规则（原「自定义规则」）的动作：直连 / 代理 / 拒绝。「代理」缺省跟随订阅的主代理组（兜底 MATCH 指向的组，推断见
+/// `lib/meowx/state/custom_rules.dart resolveMainProxyGroup`），也可以指定一个代理组（[MeowCustomRule.group]），与 iOS / macOS 同一口径。
 enum MeowRuleAction {
   direct,
   proxy,
@@ -193,8 +193,10 @@ enum MeowRuleMatch {
   };
 }
 
-/// 用户自己加的分流规则（「我的 › 设置 › 自定义规则」与动态页连接详情里加的）。
+/// 用户自己加的分流规则（「我的 › 设置 › 本地规则」与动态页连接详情里加的；规格 MeowX 仓库 Design/local-rules.md）。
 /// [value] 是规范化后的域名（小写、不带协议头 / 路径 / 端口）或 IP；列表顺序即优先级（先写的先匹配）。
+/// [group]：指定走哪个代理组，null = 跟随主代理组；只对「代理」有意义（别的动作不带，建规则一律走
+/// `lib/meowx/state/custom_rules.dart localRule`）。旧数据没有这个键；不带组的不写这个键。
 @freezed
 abstract class MeowCustomRule with _$MeowCustomRule {
   const factory MeowCustomRule({
@@ -205,6 +207,7 @@ abstract class MeowCustomRule with _$MeowCustomRule {
     @JsonKey(unknownEnumValue: MeowRuleAction.direct)
     @Default(MeowRuleAction.direct)
     MeowRuleAction action,
+    @JsonKey(includeIfNull: false) String? group,
   }) = _MeowCustomRule;
 
   factory MeowCustomRule.fromJson(Map<String, Object?> json) =>
@@ -386,7 +389,7 @@ abstract class MeowSettings with _$MeowSettings {
     @Default([]) List<String> bypassDomains,
     @Default([]) List<String> bypassCidrs,
 
-    /// 自定义规则：经前置规则插在全部订阅规则之前（排在主控直连 / po0 直连 / 绕过代理 / 推送直连之后），只在规则模式生效
+    /// 本地规则（原「自定义规则」，键名沿用）：经前置规则插在全部订阅规则之前（排在主控直连 / po0 直连 / 绕过代理 / 推送直连之后），只在规则模式生效
     @Default([]) List<MeowCustomRule> customRules,
     @Default(MeowLocalProxy()) MeowLocalProxy localProxy,
     @Default(MeowAccount()) MeowAccount account,

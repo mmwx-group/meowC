@@ -1335,7 +1335,7 @@ class _StatPair extends StatelessWidget {
   }
 }
 
-/// 连接详情：出站链路（主卡）/ 命中规则 / 上传 · 下载 / 网络 · 入站 · 主机 · 目标 IP · 已持续 / 这个域名走（自定义规则）。
+/// 连接详情：出站链路（主卡）/ 命中规则 / 上传 · 下载 / 网络 · 入站 · 主机 · 目标 IP · 已持续 / 这个域名走（本地规则）。
 /// 宽屏放右栏，窄屏放底部弹层；「关闭这条连接」由外层另放。已关闭的（[closedAt] 不为空）「已持续」换成用时与关闭时刻。
 class _ConnDetail extends StatelessWidget {
   const _ConnDetail({required this.c, this.closedAt});

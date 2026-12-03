@@ -349,3 +349,15 @@
 - `pubspec.yaml`：`dbus` 从间接依赖写成直接依赖（Linux 上经会话总线调 `org.freedesktop.Notifications`，版本不变）。
 - `lib/models/meow.dart`：`MeowSettings.panelNotices`（缺省开）。
 - 其余在 `lib/meowx/`：纯逻辑 `panel/panel_notice.dart`（哪些事件通知、文字、同一个键 5 分钟一次的节流）；`state/system_notifier.dart`（各平台的出口）；`state/panel_notices.dart`（开关、接 `meowPanelEvent`、拨开开关时申请通知权限——安卓每次启动底层已申请过一次，不再自动弹第二次）；`state/realtime_sync.dart`（主控推送触发的重拉内容真变了就发「订阅已更新」）；「订阅同步」里的开关行「主控通知」（`pages/me/settings_rows.dart`）。界面不在时（安卓上 VPN 服务在后台跑）入口切换不通知；订阅变更等界面回来重拉后照样通知。测试 `test/meowx/panel/panel_notice_test.dart`、`test/meowx/state/panel_notices_test.dart`。
+
+## 2026-12-02 · 本地规则：连接里选「代理 ▾ 代理组」+ 同步到主控（分支 feat/local-rules，五端同一份规格，MeowX 仓库 `Design/local-rules.md`）
+- `lib/models/meow.dart`（MeowX 的设置模型）：`MeowCustomRule` 加可选的 `group`（只对「代理」有意义；null = 跟随主代理组，不带组的不写这个键，旧数据不用迁移）。键名 `customRules` 沿用，界面上「自定义规则」改叫「本地规则」。
+- 没动 Bettbox 的其它文件、没动内核：`lib/state.dart` 里原有的 `captureMainProxyGroup` / `meowRuleTable` 两处调用不变，新逻辑在它们里面（`lib/meowx/`）。
+- 其余在 `lib/meowx/`：
+  - `state/custom_rules.dart`：`localRule`（建规则，别的动作清掉组）、`resolveCustomRule`（去向：指定的组不在当前配置里 = 不生效、不退回主代理组）、`customRuleLine(s)` 多一个 `groupExists`、`selectableProxyGroups`（菜单里可选的组：订阅顺序，去掉 `hidden: true` 与 GLOBAL）/ `proxyGroupNames`、`customRuleDisplay`（界面上的去向与不生效的原因）；`captureMainProxyGroup` 顺带记下交给内核的那份代理组（`appliedProxyGroups`）。
+  - `config/meow_patch.dart`：生成前置规则时按交给内核的那份 `proxy-groups` 校验指定的组，不在的不生成（mihomo 遇到不存在的规则目标整份配置失败）。
+  - `panel/local_rules.dart`（纯逻辑）：线上格式与请求体、`preview` / `sync` 应答的宽松解析（含 `template_only`、`template.skipped`、`rules[].reason`）、HTTP 状态码到提示的映射（404 = 主控太旧、401 = 登录过期）、本机同步状态（按「主控主机|订阅键」，指纹 = `动作|组`）、能不能同步的判断与原因、同步页上的文字。
+  - `panel/client.dart`：`rpcWithStatus` 遇到内层应答不是 JSON（老主控对不认识的路径回纯文本 404）不再抛 FormatException，带回状态码与空 body。
+  - `state/local_rules_sync.dart`：预览 → 确认 → 写入的状态机、只带 `remove` 的删除、同步状态存 SharedPreferences（`meowx.localRulesSync`，本机偏好）。订阅键取拉订阅时记下的 `mmwx-sub-key`（`subscriptionMetaStore`），「是不是登录的这台主控的订阅」用喵窝白名单那套认法（`isOwnPanelSubscription`）。
+  - 界面：`pages/settings/custom_rules_page.dart`（本地规则页：同步行、去向 / 已同步 · 未同步、编辑框里「代理组」、删已同步的规则时问要不要也从主控删）、新文件 `pages/settings/local_rules_sync_page.dart`（同步到主控）、`pages/connections/conn_rule_card.dart`（「代理 ▾」点开组菜单，按钮下小字是实际走的组；「当前规则 X → 去向」）、`pages/me/settings_rows.dart`（入口改名）。文字与 iOS / macOS 逐字一致，不走 intl。
+  - 测试 `test/meowx/panel/local_rules_test.dart`（对照 MeowX 的 `LocalRulesTests`，含主控真实应答原文）、`test/meowx/state/local_rules_sync_test.dart`、`test/meowx/pages/custom_rules_test.dart`。

@@ -10,13 +10,15 @@ import '../../state/meow_settings.dart';
 import '../../state/overrides.dart';
 import '../../theme/m3.dart';
 import '../../theme/card_surface.dart';
+import '../../theme/morph_menu.dart';
 import '../../theme/tokens.dart';
 import '../../theme/widgets.dart';
 import '../settings/custom_rules_page.dart';
 
-/// 连接详情里的「这个域名走：直连 / 代理 / 拒绝」：一点就加一条自定义规则（同「我的 › 设置 › 自定义规则」），
-/// 放到列表最前，前面有更宽的规则也压得住。有域名时可选「仅此域名 / 含子域名」（默认含子域名）；连接只有 IP 时
-/// 按这个 IP 加（IP-CIDR /32、/128）。已有规则命中这条连接时显示出来，可删除；按钮只在它就是生效的那条时高亮。
+/// 连接详情里的「这个域名走：直连 / 代理 ▾ / 拒绝」：一点就加一条本地规则（同「我的 › 设置 › 本地规则」），
+/// 放到列表最前，前面有更宽的规则也压得住。「代理」点开是代理组菜单：跟随主代理组，或指定一个组（已是代理时再点 = 改组），
+/// 选一项立刻保存（规格 MeowX 仓库 Design/local-rules.md）。有域名时可选「仅此域名 / 含子域名」（默认含子域名）；
+/// 连接只有 IP 时按这个 IP 加（IP-CIDR /32、/128）。已有规则命中这条连接时显示出来，可删除；按钮只在它就是生效的那条时高亮。
 class ConnRuleCard extends ConsumerStatefulWidget {
   const ConnRuleCard({super.key, required this.host, required this.ip});
 
@@ -54,6 +56,7 @@ class _ConnRuleCardState extends ConsumerState<ConnRuleCard> {
     final mm = context.mm;
     final rules = ref.watch(meowSettingProvider.select((s) => s.customRules));
     final group = ref.watch(mainProxyGroupProvider);
+    final groups = ref.watch(proxyGroupsProvider);
     final mode = ref.watch(patchClashConfigProvider.select((s) => s.mode));
     final match = t.ip ? MeowRuleMatch.ip : _match;
     final exact = rules.where((r) => r.value == t.value && r.match == match).firstOrNull;
@@ -61,13 +64,21 @@ class _ConnRuleCardState extends ConsumerState<ConnRuleCard> {
     // 系统代理入站），详情里的目标 IP 是之后的订阅规则解析出来的，拿它比会把没命中的 IP 规则当成「当前规则」
     final current = t.ip ? customRuleFor(rules, host: '', ip: t.value) : customRuleFor(rules, host: t.value);
 
-    void apply(MeowRuleAction action) {
+    // 只在这一条就是生效的规则时高亮：同值同匹配方式的规则被前面更宽的规则挡住时不算
+    bool on(MeowRuleAction a) => current != null && current.value == t.value && current.match == match && current.action == a;
+    // 现在生效的「代理」规则指定的组（null = 跟随主代理组，或当前规则不是这一条的「代理」）
+    final chosen = on(MeowRuleAction.proxy) ? current?.group : null;
+
+    void apply(MeowRuleAction action, [String? toGroup]) {
       if (exact == null && rules.length >= overridesLimit) {
         setState(() => _error = overridesLimitMessage);
         return;
       }
       if (_error != null) setState(() => _error = null);
-      updateCustomRules(ref, (list) => promoteCustomRule(list, MeowCustomRule(value: t.value, match: match, action: action)));
+      updateCustomRules(
+        ref,
+        (list) => promoteCustomRule(list, localRule(value: t.value, match: match, action: action, group: toGroup)),
+      );
     }
 
     return MeowCard(
@@ -98,56 +109,63 @@ class _ConnRuleCardState extends ConsumerState<ConnRuleCard> {
             ),
           ],
           const SizedBox(height: 8),
-          Row(
-            children: [
-              for (final (i, a) in const [MeowRuleAction.direct, MeowRuleAction.proxy, MeowRuleAction.reject].indexed) ...[
-                if (i > 0) const SizedBox(width: 6),
-                Expanded(
-                  child: _ActionButton(
-                    label: customRuleActionLabel(a, group),
-                    color: actionColor(mm, a),
-                    // 只在这一条就是生效的规则时高亮：同值同匹配方式的规则被前面更宽的规则挡住时不算
-                    selected: current == MeowCustomRule(value: t.value, match: match, action: a),
-                    onTap: () => apply(a),
-                  ),
-                ),
-              ],
-            ],
-          ),
-          if (current != null) ...[
-            const SizedBox(height: 6),
-            Row(
+          // 三个钮一样高（「代理」多一行小字）
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: Text(
-                    '当前规则：${current.match == MeowRuleMatch.ip ? '' : '${current.match.label} '}${current.value} → '
-                    '${customRuleActionLabel(current.action, group)}',
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: MeowFont.caption, color: mm.t2),
+                for (final (i, a) in const [MeowRuleAction.direct, MeowRuleAction.proxy, MeowRuleAction.reject].indexed) ...[
+                  if (i > 0) const SizedBox(width: 6),
+                  Expanded(
+                    child: a == MeowRuleAction.proxy && groups.selectable.isNotEmpty
+                        // 代理：点开选组（已是代理时再点 = 改组），选一项立刻保存
+                        ? MeowMenuButton<String>(
+                            onSelected: (g) => apply(a, g),
+                            entries: () => proxyGroupMenuEntries(
+                              mainGroup: group,
+                              groups: groups.selectable,
+                              chosen: chosen,
+                              checked: on(a),
+                            ),
+                            builder: (_, open) => _ActionButton(
+                              label: a.label,
+                              subtitle: chosen ?? group ?? '无代理组',
+                              menu: true,
+                              color: actionColor(mm, a),
+                              selected: on(a),
+                              onTap: open,
+                            ),
+                          )
+                        : _ActionButton(
+                            label: a.label,
+                            subtitle: a == MeowRuleAction.proxy ? (group ?? '无代理组') : null,
+                            color: actionColor(mm, a),
+                            selected: on(a),
+                            onTap: () => apply(a),
+                          ),
                   ),
-                ),
-                IconButton(
-                  tooltip: '删除规则',
-                  visualDensity: VisualDensity.compact,
-                  icon: Icon(Icons.delete_outline_rounded, size: 18, color: mm.slow),
-                  onPressed: () {
-                    if (_error != null) setState(() => _error = null);
-                    updateCustomRules(ref, (list) => [
-                      for (final r in list)
-                        if (r.value != current.value || r.match != current.match) r,
-                    ]);
-                  },
-                ),
+                ],
               ],
             ),
-          ],
+          ),
+          const SizedBox(height: 6),
+          if (current != null)
+            _CurrentRule(
+              rule: current,
+              shown: customRuleDisplay(current, mainGroup: group, groups: groups.all),
+              onDelete: () {
+                if (_error != null) setState(() => _error = null);
+                removeCustomRule(context, ref, current);
+              },
+            )
+          else
+            Text('还没有本地规则，按订阅规则分流', style: TextStyle(fontSize: MeowFont.caption, color: mm.t2)),
           const SizedBox(height: 6),
           Text(
             _error ??
                 (mode == Mode.rule
                     ? '只在规则模式下生效，优先于订阅规则；之后的新连接起生效。'
-                    : '当前是${modeLabel(mode)}模式，自定义规则不生效（只在规则模式下生效）。'),
+                    : '当前是${modeLabel(mode)}模式，本地规则不生效（只在规则模式下生效）。'),
             style: TextStyle(fontSize: MeowFont.caption, color: _error != null || mode != Mode.rule ? mm.slow : mm.t2),
           ),
         ],
@@ -156,10 +174,70 @@ class _ConnRuleCardState extends ConsumerState<ConnRuleCard> {
   }
 }
 
+/// 「当前规则 X → 去向」一行，带删除；不生效时去向是灰的，下面一行写原因。
+class _CurrentRule extends StatelessWidget {
+  const _CurrentRule({required this.rule, required this.shown, required this.onDelete});
+  final MeowCustomRule rule;
+  final LocalRuleDisplay shown;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final mm = context.mm;
+    final active = shown.inactiveReason == null;
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('当前规则', style: TextStyle(fontSize: MeowFont.caption2, color: mm.t2)),
+              Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(text: customRuleText(rule), style: MeowFont.mono(size: MeowFont.caption, color: mm.t1)),
+                    TextSpan(
+                      text: ' → ${shown.text}',
+                      style: TextStyle(
+                        fontSize: MeowFont.caption,
+                        fontWeight: FontWeight.w600,
+                        color: active ? actionColor(mm, rule.action) : mm.t2,
+                      ),
+                    ),
+                  ],
+                ),
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+              ),
+              if (!active) Text(shown.inactiveReason!, style: TextStyle(fontSize: MeowFont.caption2, color: mm.slow)),
+            ],
+          ),
+        ),
+        IconButton(
+          tooltip: '删除规则',
+          visualDensity: VisualDensity.compact,
+          icon: Icon(Icons.delete_outline_rounded, size: 18, color: mm.slow),
+          onPressed: onDelete,
+        ),
+      ],
+    );
+  }
+}
+
 /// 动作按钮：一律胶囊（同 iOS；2026-11-20 以前没选是圆角 12、选中才变胶囊）。没选 = surfaceContainerHigh 底、动作色的字；选中 = 主色实心。
+/// [subtitle]：「代理」下面那行小字 = 实际要走的组；[menu]：标题后面带一个向下的小箭头（点开是代理组菜单）。
 class _ActionButton extends StatelessWidget {
-  const _ActionButton({required this.label, required this.color, required this.selected, required this.onTap});
+  const _ActionButton({
+    required this.label,
+    this.subtitle,
+    this.menu = false,
+    required this.color,
+    required this.selected,
+    required this.onTap,
+  });
   final String label;
+  final String? subtitle;
+  final bool menu;
   final Color color;
   final bool selected;
   final VoidCallback onTap;
@@ -167,6 +245,7 @@ class _ActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = context.cs;
+    final fg = selected ? cs.onPrimary : color;
     return Semantics(
       button: true,
       selected: selected,
@@ -180,12 +259,35 @@ class _ActionButton extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 44),
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
             alignment: Alignment.center,
-            child: Text(
-              label,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: selected ? cs.onPrimary : color),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: fg),
+                      ),
+                    ),
+                    if (menu) Icon(Icons.expand_more_rounded, size: 16, color: fg),
+                  ],
+                ),
+                if (subtitle != null)
+                  Text(
+                    subtitle!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: MeowFont.caption2,
+                      color: selected ? cs.onPrimary.withValues(alpha: 0.85) : context.mm.t2,
+                    ),
+                  ),
+              ],
             ),
           ),
         ),

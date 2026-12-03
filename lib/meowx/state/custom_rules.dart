@@ -1,5 +1,6 @@
-// 自定义规则（直连 / 代理 / 拒绝）：规范化、主代理组推断、规则生成、按连接查找——纯函数，可单测。
-// 与 iOS / macOS 同一口径：动作三种，「代理」固定走订阅的主代理组；匹配 DOMAIN / DOMAIN-SUFFIX，只有 IP 时 IP-CIDR。
+// 本地规则（原「自定义规则」；直连 / 代理 / 拒绝）：规范化、主代理组推断、规则生成、按连接查找——纯函数，可单测。
+// 与 iOS / macOS 同一口径（规格 MeowX 仓库 Design/local-rules.md）：动作三种，「代理」缺省跟随订阅的主代理组、
+// 也可以指定一个代理组（组不在当前配置里 = 这条不生效）；匹配 DOMAIN / DOMAIN-SUFFIX，只有 IP 时 IP-CIDR。
 
 import 'dart:io';
 
@@ -97,33 +98,166 @@ String? resolveMainProxyGroup(Object? proxyGroups, Object? rules) {
   return groups.isEmpty ? null : groups.first.$1;
 }
 
+/// 配置里 `proxy-groups` 的组名，按订阅里的顺序；类型不对的条目跳过。[selectable] = 只要菜单里可选的：
+/// 去掉 `hidden: true` 的和 GLOBAL（隐藏的组照样能当规则目标，只是不进菜单）。
+List<String> _groupNames(Object? proxyGroups, {required bool selectable}) => [
+  if (proxyGroups is List)
+    for (final g in proxyGroups)
+      if (g is Map && g['name'] is String && (g['name'] as String).isNotEmpty)
+        if (!selectable || (g['hidden'] != true && g['name'] != 'GLOBAL')) g['name'] as String,
+];
+
+/// 当前配置里的全部代理组名（本地规则指定的组在不在，按它判）。
+Set<String> proxyGroupNames(Object? proxyGroups) => _groupNames(proxyGroups, selectable: false).toSet();
+
+/// 本地规则「代理 ▾」菜单里可选的组：订阅里的顺序，不含隐藏的与 GLOBAL。
+List<String> selectableProxyGroups(Object? proxyGroups) => _groupNames(proxyGroups, selectable: true);
+
 /// 实际交给内核的那份配置算出的主代理组（订阅 id, 组名），界面上「代理（组名）」优先用它。
 /// 在 Bettbox 的 `patchRawConfig` 里经 [captureMainProxyGroup] 更新（同 `captureNodeKeys`）。
 final appliedMainProxyGroup = ValueNotifier<(String, String?)?>(null);
 
-/// 记下当前订阅交给内核的主代理组：[proxyGroups] / [rules] 是 Bettbox 规则覆写、停用组处理之后的那份。
-void captureMainProxyGroup(String profileId, Object? proxyGroups, Object? rules) =>
-    appliedMainProxyGroup.value = (profileId, resolveMainProxyGroup(proxyGroups, rules));
+/// 同一时刻记下的代理组（订阅 id, 菜单里可选的, 全部组名）：界面判断「指定的组在不在」与内核那份同一口径。
+final appliedProxyGroups = ValueNotifier<(String, List<String>, Set<String>)?>(null);
 
-/// 一条自定义规则对应的 mihomo 规则行；存下的值不合法或不是标准写法（手改过配置等）返回 null、跳过。
-/// 动作是「代理」而没有主代理组（[proxyTarget] 为 null）时也不生成，交给订阅规则（同 iOS）。
-String? customRuleLine(MeowCustomRule rule, String? proxyTarget) {
-  final target = switch (rule.action) {
-    MeowRuleAction.direct => 'DIRECT',
-    MeowRuleAction.reject => 'REJECT',
-    MeowRuleAction.proxy => proxyTarget,
-  };
-  if (target == null) return null;
+/// 记下当前订阅交给内核的主代理组与代理组：[proxyGroups] / [rules] 是 Bettbox 规则覆写、停用组处理之后的那份。
+void captureMainProxyGroup(String profileId, Object? proxyGroups, Object? rules) {
+  appliedMainProxyGroup.value = (profileId, resolveMainProxyGroup(proxyGroups, rules));
+  appliedProxyGroups.value = (profileId, selectableProxyGroups(proxyGroups), proxyGroupNames(proxyGroups));
+}
+
+/// 建一条规则：组只对「代理」有意义（空串 = 不指定），别的动作不带组。新建 / 改动作都走这里。
+MeowCustomRule localRule({
+  required String value,
+  required MeowRuleMatch match,
+  required MeowRuleAction action,
+  String? group,
+}) => MeowCustomRule(
+  value: value,
+  match: match,
+  action: action,
+  group: action == MeowRuleAction.proxy && group != null && group.isNotEmpty ? group : null,
+);
+
+/// 规则的身份：同一个（匹配方式, 值）只有一条。也是同步到主控时的线上身份（match 的线上写法就是枚举名）。
+String customRuleId(MeowCustomRule rule) => '${rule.match.name}:${rule.value}';
+
+/// 同步状态的指纹：去向变了（动作或组）就不再算「已同步」。
+String customRuleSyncSignature(MeowCustomRule rule) => '${rule.action.name}|${_groupOf(rule) ?? ''}';
+
+/// 这条规则指定的组（只认「代理」的；手改过配置给别的动作带了组的不算）。
+String? _groupOf(MeowCustomRule rule) {
+  final g = rule.group;
+  return rule.action == MeowRuleAction.proxy && g != null && g.isNotEmpty ? g : null;
+}
+
+/// 这条规则落到哪里。
+sealed class LocalRuleResolution {
+  const LocalRuleResolution();
+}
+
+/// 生效，目标是这个出站 / 代理组（`DIRECT` / `REJECT` / 组名）
+final class LocalRuleTarget extends LocalRuleResolution {
+  const LocalRuleTarget(this.target);
+  final String target;
+
+  @override
+  bool operator ==(Object other) => other is LocalRuleTarget && other.target == target;
+
+  @override
+  int get hashCode => target.hashCode;
+
+  @override
+  String toString() => 'LocalRuleTarget($target)';
+}
+
+/// 指定的组不在当前配置里：不生效（不退回主代理组）
+final class LocalRuleMissingGroup extends LocalRuleResolution {
+  const LocalRuleMissingGroup(this.group);
+  final String group;
+
+  @override
+  bool operator ==(Object other) => other is LocalRuleMissingGroup && other.group == group;
+
+  @override
+  int get hashCode => group.hashCode;
+
+  @override
+  String toString() => 'LocalRuleMissingGroup($group)';
+}
+
+/// 跟随主代理组，但订阅里一个代理组都没有：不生效
+final class LocalRuleNoProxyGroup extends LocalRuleResolution {
+  const LocalRuleNoProxyGroup();
+
+  @override
+  bool operator ==(Object other) => other is LocalRuleNoProxyGroup;
+
+  @override
+  int get hashCode => 0;
+
+  @override
+  String toString() => 'LocalRuleNoProxyGroup';
+}
+
+/// [groupExists]：这个名字是不是当前配置里的代理组。
+LocalRuleResolution resolveCustomRule(
+  MeowCustomRule rule, {
+  required String? mainGroup,
+  required bool Function(String name) groupExists,
+}) {
+  switch (rule.action) {
+    case MeowRuleAction.direct:
+      return const LocalRuleTarget('DIRECT');
+    case MeowRuleAction.reject:
+      return const LocalRuleTarget('REJECT');
+    case MeowRuleAction.proxy:
+      final group = _groupOf(rule);
+      if (group != null) return groupExists(group) ? LocalRuleTarget(group) : LocalRuleMissingGroup(group);
+      return mainGroup == null ? const LocalRuleNoProxyGroup() : LocalRuleTarget(mainGroup);
+  }
+}
+
+/// `DOMAIN-SUFFIX,example.com` 这种写法（界面列表用；IP 写成单个地址的网段）。
+String customRuleText(MeowCustomRule rule) => switch (rule.match) {
+  MeowRuleMatch.domain => 'DOMAIN,${rule.value}',
+  MeowRuleMatch.suffix => 'DOMAIN-SUFFIX,${rule.value}',
+  MeowRuleMatch.ip => rule.value.contains(':') ? 'IP-CIDR6,${rule.value}/128' : 'IP-CIDR,${rule.value}/32',
+};
+
+/// 一条本地规则对应的 mihomo 规则行；存下的值不合法或不是标准写法（手改过配置等）返回 null、跳过。
+/// 不生效的也不生成、交给订阅规则（同 iOS）：跟随主代理组而没有主代理组（[mainGroup] 为 null），
+/// 或指定的组不在当前配置里（[groupExists] 判；mihomo 遇到不存在的目标整份配置都会失败，必须先在这里挡住）。
+/// [groupExists] 不给 = 指定的组一律按存在算（没有指定组的规则、旧调用点与测试用）。
+String? customRuleLine(MeowCustomRule rule, String? mainGroup, {bool Function(String name)? groupExists}) {
+  final resolved = resolveCustomRule(rule, mainGroup: mainGroup, groupExists: groupExists ?? (_) => true);
+  if (resolved is! LocalRuleTarget) return null;
+  final target = resolved.target;
   final h = normalizeCustomRuleHost(rule.value);
   if (h == null || h.value != rule.value || h.ip != (rule.match == MeowRuleMatch.ip)) return null;
   if (h.ip) return h.value.contains(':') ? 'IP-CIDR6,${h.value}/128,$target,no-resolve' : 'IP-CIDR,${h.value}/32,$target,no-resolve';
   return '${rule.match == MeowRuleMatch.suffix ? 'DOMAIN-SUFFIX' : 'DOMAIN'},${h.value},$target';
 }
 
-/// 全部自定义规则的规则行（列表顺序 = 优先级）。
-List<String> customRuleLines(List<MeowCustomRule> rules, String? proxyTarget) => [
-  for (final r in rules) ?customRuleLine(r, proxyTarget),
+/// 全部本地规则的规则行（列表顺序 = 优先级）。
+List<String> customRuleLines(List<MeowCustomRule> rules, String? mainGroup, {bool Function(String name)? groupExists}) => [
+  for (final r in rules) ?customRuleLine(r, mainGroup, groupExists: groupExists),
 ];
+
+/// 一条规则在界面上怎么写：[text] 是去向（直连 / 代理（主代理组名）/ 组名 / 拒绝）；
+/// [inactiveReason] 是不生效的原因（指定的组不在当前订阅、没有代理组），null = 生效。
+typedef LocalRuleDisplay = ({String text, String? inactiveReason});
+
+/// [groups]：当前配置里的全部代理组名（含隐藏的，见 [proxyGroupNames]）。
+LocalRuleDisplay customRuleDisplay(MeowCustomRule rule, {required String? mainGroup, required Set<String> groups}) =>
+    switch (resolveCustomRule(rule, mainGroup: mainGroup, groupExists: groups.contains)) {
+      LocalRuleTarget(:final target) => (
+        text: rule.action != MeowRuleAction.proxy ? rule.action.label : (_groupOf(rule) == null ? '代理（$target）' : target),
+        inactiveReason: null,
+      ),
+      LocalRuleMissingGroup(:final group) => (text: group, inactiveReason: '「$group」不在当前订阅，暂不生效'),
+      LocalRuleNoProxyGroup() => (text: rule.action.label, inactiveReason: '当前订阅没有代理组，暂不生效'),
+    };
 
 /// 连接按哪个域名过规则（同 mihomo `Metadata.RuleHost()`）：嗅探到了域名就用它，否则用 host。
 /// TUN + redir-host 下 host 是按目标 IP 反查的 DNS 映射（同一 IP 上最近一次被查的域名，浏览器自己走 DoH 时更是对不上），
@@ -145,7 +279,7 @@ MeowCustomRule? customRuleFor(List<MeowCustomRule> rules, {required String host,
   return null;
 }
 
-/// 加一条（或改同一个值 + 匹配方式那条的动作）：已有的原位改；新的放最前——后加的更具体、该先匹配
+/// 加一条（或改同一个值 + 匹配方式那条的去向）：已有的原位改；新的放最前——后加的更具体、该先匹配
 /// （比如已有「含子域名 google.com → 代理」，再给 www.google.com 设直连）。满 [overridesLimit] 条时不再新增、原样返回
 /// （同 iOS `CustomRule.upserting`）。
 List<MeowCustomRule> upsertCustomRule(List<MeowCustomRule> list, MeowCustomRule rule) {

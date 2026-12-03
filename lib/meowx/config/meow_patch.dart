@@ -90,8 +90,8 @@ void applyMeowHosts(Map<String, dynamic> rawConfig, MeowSettings meow) {
 /// 以前最后还有一组主控直连（登录的主控 + 订阅域名），2026-10-29 用户要求去掉：主控按订阅规则走，同 iOS / macOS。
 /// po0 直连只在「po0 加白」开关打开（或 debug 注入 [debugPo0Urls]）时生效，主机（IP 或域名）来自最近一次的上报目标
 /// （主控列表 + 自己添加的）。
-/// [proxyGroups] / [rules]：要交给内核的那份配置的代理组与订阅规则，自定义规则的「代理」据此推断主代理组
-/// （[resolveMainProxyGroup]）。
+/// [proxyGroups] / [rules]：要交给内核的那份配置的代理组与订阅规则，自定义规则（界面上叫「本地规则」）的「代理」
+/// 据此推断主代理组（[resolveMainProxyGroup]）、判断指定的代理组在不在（[proxyGroupNames]）。
 List<String> meowPrependRules(
   MeowSettings meow, {
   bool? debugPo0,
@@ -101,7 +101,13 @@ List<String> meowPrependRules(
   if (meow.po0Enabled || (debugPo0 ?? debugPo0Urls.isNotEmpty)) ...po0DirectRules(meow.po0DirectHosts),
   ...bypassRules(meow.bypassDomains, meow.bypassCidrs),
   if (meow.pushDirect) ...pushDirectRules,
-  if (meow.customRules.isNotEmpty) ...customRuleLines(meow.customRules, resolveMainProxyGroup(proxyGroups, rules)),
+  // 本地规则指定的组不在这份配置里的不生成（mihomo 遇到不存在的目标整份配置失败）
+  if (meow.customRules.isNotEmpty)
+    ...customRuleLines(
+      meow.customRules,
+      resolveMainProxyGroup(proxyGroups, rules),
+      groupExists: proxyGroupNames(proxyGroups).contains,
+    ),
 ];
 
 /// 写回 `rawConfig['rules']` 的整张规则表：阻止 QUIC → MeowX 前置规则（[meowPrependRules]）→ 订阅规则（Bettbox 处理过的）。
