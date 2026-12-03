@@ -44,6 +44,11 @@ _Profile _$ProfileFromJson(Map<String, dynamic> json) => _Profile(
         (k, e) => MapEntry(k, e as String),
       ) ??
       const {},
+  selectedNodeIds:
+      (json['meow-selected-node-ids'] as Map<String, dynamic>?)?.map(
+        (k, e) => MapEntry(k, e as String),
+      ) ??
+      const {},
   unfoldSet:
       (json['unfoldSet'] as List<dynamic>?)?.map((e) => e as String).toSet() ??
       const {},
@@ -69,6 +74,7 @@ Map<String, dynamic> _$ProfileToJson(_Profile instance) => <String, dynamic>{
   'subscriptionInfo': instance.subscriptionInfo,
   'autoUpdate': instance.autoUpdate,
   'selectedMap': instance.selectedMap,
+  'meow-selected-node-ids': instance.selectedNodeIds,
   'unfoldSet': instance.unfoldSet.toList(),
   'overrideData': instance.overrideData,
   'useScriptOverride': instance.useScriptOverride,

@@ -1,7 +1,5 @@
-import 'dart:convert';
-
 import 'package:bett_box/enum/enum.dart';
-import 'package:bett_box/meowx/panel/node_match.dart';
+import 'package:bett_box/meowx/state/node_identity.dart';
 import 'package:bett_box/models/models.dart';
 import 'package:yaml/yaml.dart';
 
@@ -32,183 +30,82 @@ SelectedMap? syncSelectionsFromCore({
   return next;
 }
 
-/// 订阅更新前后，哪些节点只是改了名字：旧名 → 新名。
+/// 订阅文件换内容（更新 / 导入 / 编辑）之后，保存的选择怎么跟着走。与 MeowX（Swift）`AppGroup.resolvedSelection` 同一套规则。
 ///
-/// 主控开了「节点名称追加流量与有效期」时，节点名形如「香港 01 75.9GB📊 12天⏳」（外部订阅同步写成
-/// 「 398.22GB📊 26Days⏳」，两段都可能缺，重名时再追加「 (2)」），用量每跨 0.1GB、每过一天名字就变；
-/// 选择是按名字记的，不认回来的话每更新一次订阅，手选组就回到第一个成员。
+/// 选择记忆按订阅分开（Bettbox 本来就存在每个订阅档的 `Profile.selectedMap` 里）；记住的节点另存一份标识
+/// （`Profile.selectedNodeIds`：节点名 → [nodeIdentities] 的标识），按组逐个看保存的名字：
+/// - 还是新订阅里的节点 / 代理组：就是它（名字优先），节点的标识按新订阅补记；
+/// - 名字不在了、而它的标识对得上新订阅里的某个节点：那个节点改名了（主控把流量 / 到期写在节点名里，天天变），
+///   换成新名字；
+/// - 其余（内置出站、来自 proxy-providers、没有标识、节点真下架了）：原样留着，不把第一个成员写成用户的选择——
+///   节点回来了（哪怕又改了名）还认原来选的；内核那边只对组里有的名字生效（core/meow_select.go）。
 ///
-/// 只看 [only] 里的旧名（保存的选择用到的节点；不给就看全部），而且只看新订阅里已经没有的旧名——
-/// 旧名还在的一律不改。依次试下面几步，每一步都要求两边**唯一**：
-/// 1. 整份只差名字：两边节点数相同、逐个位置的指纹都相同 → 按位置对应（同一个 443 靠 SNI 分流、
-///    内容完全一样的几个节点也认得出）；
-/// 2. 指纹在两边各只有一个 → 对应；
-/// 3. （类型, 服务器, 端口）在两边各只有一个 → 对应（见 [NodeMatchKey]）；
-/// 4. 同一（类型, 服务器, 端口）的几个节点里，去掉流量 / 有效期尾缀后的名字（[baseNodeName]）在两边
-///    各只有一个 → 对应。
+/// 标识从**换内容之前**那份订阅里取：选择是在那份订阅下做的，名字在里面就按它算——升级前只记了名字的选择，
+/// 第一次改名就认得回来。名字已不在旧订阅里时用之前存下的标识。
 ///
-/// 还是不唯一就不认（宁可回到第一个成员，也不选成别的节点）；不单按顺序对应（增删节点会错位）。
-/// 结果是单射：几个旧名对到同一个新名时全部丢掉——这一条按新订阅里没了的全部旧名查，[only] 只筛结果，
-/// 所以一个旧名认不认得出与保存的选择里还有哪些节点无关。指纹 = 节点去掉 name、键排序后的 JSON，
-/// dialer-proxy 指向本订阅里的节点时换成 `#下标`。解析失败返回空表。
-/// 两份 YAML 可能有几 MB，调用方应放到后台 isolate 里跑。
-Map<String, String> renamedNodes(String oldYaml, String newYaml, {Iterable<String>? only}) {
-  final before = _SubscriptionNodes.parse(oldYaml), after = _SubscriptionNodes.parse(newYaml);
-  if (before.nodes.isEmpty || after.nodes.isEmpty) return const {};
-  // 要找新名字的旧节点（下标）：在旧订阅里名字唯一、新订阅里已经没有这个名字
-  final pending = [
-    for (var i = 0; i < before.nodes.length; i++)
-      if (before.nameCount[before.nodes[i].name] == 1 && !after.nameCount.containsKey(before.nodes[i].name)) i,
-  ];
-  final wanted = only?.toSet();
-  if (wanted != null && !pending.any((i) => wanted.contains(before.nodes[i].name))) return const {};
-  final onlyNamesDiffer = _onlyNamesDiffer(before, after);
-  final candidates = <String, String>{};
-  for (final i in pending) {
-    final j = onlyNamesDiffer ? i : _counterpart(before, after, i);
-    if (j == null) continue;
-    final newName = after.nodes[j].name;
-    if (after.nameCount[newName] == 1) candidates[before.nodes[i].name] = newName;
-  }
-  // 单射：几个旧名对到同一个新名时分不清谁才是它，全部丢掉
-  final claims = <String, int>{};
-  for (final newName in candidates.values) {
-    claims[newName] = (claims[newName] ?? 0) + 1;
-  }
-  return {
-    for (final entry in candidates.entries)
-      if (claims[entry.value] == 1 && (wanted == null || wanted.contains(entry.key))) entry.key: entry.value,
-  };
-}
-
-/// 第 1 步：两边节点数相同、逐个位置的指纹都相同
-bool _onlyNamesDiffer(_SubscriptionNodes before, _SubscriptionNodes after) {
-  if (before.nodes.length != after.nodes.length) return false;
-  for (var i = 0; i < before.nodes.length; i++) {
-    if (before.nodes[i].fingerprint != after.nodes[i].fingerprint) return false;
-  }
-  return true;
-}
-
-/// 第 2–4 步：第 [i] 个旧节点在新订阅里是哪一个（下标），认不出返回 null
-int? _counterpart(_SubscriptionNodes before, _SubscriptionNodes after, int i) {
-  final node = before.nodes[i];
-  final sameContent = _soleMatch(before.byFingerprint[node.fingerprint], after.byFingerprint[node.fingerprint]);
-  if (sameContent != null) return sameContent;
-  final key = node.key;
-  if (key == null) return null;
-  final base = (key, node.base);
-  return _soleMatch(before.byKey[key], after.byKey[key]) ?? _soleMatch(before.byKeyAndBase[base], after.byKeyAndBase[base]);
-}
-
-/// 两边都恰好只有一个时，返回新订阅里那个节点的下标
-int? _soleMatch(List<int>? before, List<int>? after) =>
-    before != null && before.length == 1 && after != null && after.length == 1 ? after.single : null;
-
-final _trafficSuffix = RegExp(r'\s+\d+(?:\.\d+)?(?:MB|GB|TB|%)📊');
-final _expirySuffix = RegExp(r'\s+(?:\d+(?:天|Days)|\d{8})⏳');
-
-/// 节点名去掉主控追加的流量（「 75.9GB📊」「 72.5%📊」）与有效期（「 12天⏳」「 26Days⏳」「 20261028⏳」）尾缀，
-/// 重名时追加的「 (2)」留着：「香港 01 75.9GB📊 12天⏳ (2)」→「香港 01 (2)」。
-String baseNodeName(String name) => name.replaceAll(_trafficSuffix, '').replaceAll(_expirySuffix, '');
-
-class _Node {
-  const _Node(this.name, this.fingerprint, this.key, this.base);
-
-  final String name;
-  final String fingerprint;
-  final NodeMatchKey? key;
-  final String base;
-}
-
-/// 一份订阅里的节点（`proxies:` 里带名字的条目，按出现顺序）与几张按下标的索引
-class _SubscriptionNodes {
-  _SubscriptionNodes(this.nodes) {
-    for (var i = 0; i < nodes.length; i++) {
-      final node = nodes[i];
-      nameCount[node.name] = (nameCount[node.name] ?? 0) + 1;
-      byFingerprint.putIfAbsent(node.fingerprint, () => []).add(i);
-      final key = node.key;
-      if (key == null) continue;
-      byKey.putIfAbsent(key, () => []).add(i);
-      byKeyAndBase.putIfAbsent((key, node.base), () => []).add(i);
+/// 两份 YAML 可能有几 MB，调用方应放到后台 isolate 里跑。解析失败时那一份按没有节点算（选择原样留着）。
+({SelectedMap selectedMap, Map<String, String> nodeIds}) resolveSelections({
+  required String previousYaml,
+  required String updatedYaml,
+  required SelectedMap saved,
+  required Map<String, String> savedIds,
+}) {
+  final before = _SubscriptionNames.parse(previousYaml), after = _SubscriptionNames.parse(updatedYaml);
+  // 新订阅里的标识 → 节点名（标识在一份订阅里唯一，见 nodeIdentities）
+  final byIdentity = {for (final entry in after.identities.entries) entry.value: entry.key};
+  final selectedMap = <String, String>{};
+  final nodeIds = <String, String>{};
+  saved.forEach((group, name) {
+    selectedMap[group] = name;
+    if (name.isEmpty) return;
+    final current = after.identities[name];
+    if (current != null) {
+      nodeIds[name] = current;
+      return;
     }
-  }
-
-  factory _SubscriptionNodes.parse(String yaml) {
-    Object? parsed;
-    try {
-      parsed = loadYaml(_proxiesSection(yaml));
-    } catch (_) {
-      return _SubscriptionNodes(const []);
+    if (after.groups.contains(name)) return;
+    // 旧订阅里是代理组的，之前存的标识作废（那是更早选这个名字的节点时留下的）
+    final known = before.identities[name] ?? (before.groups.contains(name) ? null : savedIds[name]);
+    if (known == null) return;
+    final renamed = byIdentity[known];
+    if (renamed != null) {
+      selectedMap[group] = renamed;
+      nodeIds[renamed] = known;
+    } else {
+      nodeIds[name] = known;
     }
-    final list = parsed is Map ? parsed['proxies'] : null;
-    if (list is! List) return _SubscriptionNodes(const []);
-    final named = <(String, Map<dynamic, dynamic>)>[];
-    for (final node in list) {
-      if (node is! Map) continue;
-      final name = node['name'];
-      if (name is String) named.add((name, node));
-    }
-    final position = <String, int>{};
-    for (var i = 0; i < named.length; i++) {
-      position.putIfAbsent(named[i].$1, () => i);
-    }
-    return _SubscriptionNodes([
-      for (final (name, node) in named)
-        _Node(name, _fingerprint(node, position), NodeMatchKey.ofProxy(node), baseNodeName(name)),
-    ]);
-  }
-
-  final List<_Node> nodes;
-  final nameCount = <String, int>{};
-  final byFingerprint = <String, List<int>>{};
-  final byKey = <NodeMatchKey, List<int>>{};
-  final byKeyAndBase = <(NodeMatchKey, String), List<int>>{};
+  });
+  return (selectedMap: selectedMap, nodeIds: nodeIds);
 }
 
-/// 节点去掉 name、键排序后的 JSON；dialer-proxy 指向本订阅里的节点时换成 `#下标`（被指向的节点改了名也不受影响）
-String _fingerprint(Map<dynamic, dynamic> node, Map<String, int> position) {
-  final fields = <String, Object?>{};
-  for (final entry in node.entries) {
-    final key = entry.key.toString();
-    if (key == 'name') continue;
-    final value = entry.value;
-    final at = key == 'dialer-proxy' && value is String ? position[value] : null;
-    fields[key] = at == null ? value : '#$at';
+/// 一份订阅里的节点标识与代理组名字
+class _SubscriptionNames {
+  const _SubscriptionNames(this.identities, this.groups);
+
+  factory _SubscriptionNames.parse(String yaml) {
+    final proxies = _section(yaml, 'proxies'), groups = _section(yaml, 'proxy-groups');
+    return _SubscriptionNames(
+      nodeIdentities([for (final proxy in proxies) if (proxy is Map) proxy]),
+      {for (final group in groups) if (group is Map && group['name'] != null) group['name'].toString()},
+    );
   }
-  return jsonEncode(_canonical(fields));
+
+  final Map<String, String> identities;
+  final Set<String> groups;
 }
 
-/// 转成 JSON 能编码、键排好序的值（YAML 的键可能不是字符串，浮点可能是 .inf / .nan）
-Object? _canonical(Object? value) {
-  if (value is Map) {
-    final fields = <String, Object?>{for (final entry in value.entries) entry.key.toString(): entry.value};
-    final keys = fields.keys.toList()..sort();
-    return <String, Object?>{for (final key in keys) key: _canonical(fields[key])};
-  }
-  if (value is List) return [for (final item in value) _canonical(item)];
-  if (value is double) return value.isFinite ? value : value.toString();
-  if (value == null || value is bool || value is num || value is String) return value;
-  return value.toString();
-}
-
-/// 只取顶层的 `proxies:` 这一段来解析，不去解析整份配置（规则可能有几万行）。
-String _proxiesSection(String yaml) {
-  final start = RegExp(r'^proxies\s*:', multiLine: true).firstMatch(yaml);
-  if (start == null) return '';
+/// 只取顶层的 `<key>:` 这一段来解析，不去解析整份配置（规则可能有几万行）。没有或解析不了时为空。
+List<dynamic> _section(String yaml, String key) {
+  final start = RegExp('^${RegExp.escape(key)}\\s*:', multiLine: true).firstMatch(yaml);
+  if (start == null) return const [];
   // 下一个顶层键：行首不是空白、不是 `-`、不是注释
   final next = RegExp(r'^[^\s#-]', multiLine: true).firstMatch(yaml.substring(start.end));
-  return next == null ? yaml.substring(start.start) : yaml.substring(start.start, start.end + next.start);
-}
-
-/// 把保存的选择里改了名的节点换成新名字；没有要换的返回 null
-SelectedMap? remapSelections(SelectedMap saved, Map<String, String> renames) {
-  if (renames.isEmpty) return null;
-  SelectedMap? next;
-  saved.forEach((group, node) {
-    final renamed = renames[node];
-    if (renamed != null) (next ??= SelectedMap.from(saved))[group] = renamed;
-  });
-  return next;
+  final text = next == null ? yaml.substring(start.start) : yaml.substring(start.start, start.end + next.start);
+  try {
+    final parsed = loadYaml(text);
+    final list = parsed is Map ? parsed[key] : null;
+    return list is List ? list : const [];
+  } catch (_) {
+    return const [];
+  }
 }

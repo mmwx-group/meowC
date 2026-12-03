@@ -378,3 +378,13 @@
   - `pages/settings/networking_page.dart`：「组网」页选了喵窝时、「本机地址 / 设备名」那一节下面多一个开关「允许喵窝里的设备访问这台电脑（远程桌面、SSH、文件共享…）」与一行说明（`MeshAcceptInboundSection`，只 Windows / Linux 显示；文字写死简体，同这一页别的行）。别的设备连的就是上面「本机地址」那一行，不另外重复显示。
 - 内核（meowx-core，子模块）：tailscale 出站认 `accept-inbound`——别的设备发到本机喵窝地址（v4 / v6）的 TCP / UDP 转到**本机物理网卡地址**的同一端口（不转到 127.0.0.1：只绑回环的服务不暴露），内核自己监听的端口（代理入站、控制接口、DNS）不转，本机没人监听时对端直接收到 RST；同时在转的 TCP / UDP 各 256 条为限。旧内核不认识这个键、忽略它（开关拨了也不生效）。
 - 测试：`test/meowx/config/mesh_config_test.dart`（节点带不带这个键、安卓不带、设置读写）、`test/meowx/state/mesh_accept_inbound_test.dart`、`test/meowx/pages/networking_page_test.dart`（桌面显示并能拨、安卓不显示、没选喵窝不显示）。
+
+## 2026-12-03 · 节点改名后记住选择：按节点标识认回（分支 feat/selection-identity，与 MeowX（Swift）同一套规则）
+- 起因：主控把流量 / 到期写进节点名、名字天天变；组的选择按名字记，订阅一更新各组就跳回第一个成员。2026-11-27 的 `fix/selection-rename`（9a65d2b）在保存订阅文件时按「位置 / 内容指纹 / 类型+服务器+端口 / 去掉尾缀的名字」四步比对新旧两份订阅迁名字，这次换成 MeowX 定下的「节点标识」一套机制，那四步比对整个删掉。
+- `lib/models/profile.dart`：
+  - `Profile` 加 `selectedNodeIds`（JSON 键 `meow-selected-node-ids`，节点名 → 标识；老数据没有这个键 = 空），`generated/profile.freezed.dart` / `profile.g.dart` 随之重新生成。
+  - `saveFile` 与 `saveFileWithString`（以前只有前者）写盘前经 `_meowResolveSelections`：读旧文件、在后台 isolate 跑 `resolveSelections`，选择与标识一起写回档案。
+- 其余在 `lib/meowx/state/`：`node_identity.dart`（新，标识算法，逐字同 Swift `OutboundManager.nodeIdentities`：`类型|服务器|端口`，撞入口时带凭据 SHA-256 前 4 字节 `|k…`，凭据也一样才带名字）、`selection_sync.dart`（`renamedNodes` / `remapSelections` / `baseNodeName` 删掉，换成 `resolveSelections`；`syncSelectionsFromCore` 不变）。
+- 9a65d2b 里「保存的节点不在组里时不写回第一个成员」那部分（`syncSelectionsFromCore`、`GroupExt.remembers` / `currentSelected`、`core/meow_select.go`）保留：节点下架时选择原样留着，靠它不被第一个成员盖掉。
+- 行为变化：同一个入口、凭据也相同、只靠 SNI 分流（或内容完全一样）的几个节点，以前「整份只差名字时按位置认」「按去掉尾缀的名字认」，现在不认、保持原样（与 MeowX 一致）。
+- 测试：`test/meowx/state/node_identity_test.dart`（夹具与期望值来自 Swift 实跑）、`test/meowx/state/selection_sync_test.dart`。

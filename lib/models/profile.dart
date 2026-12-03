@@ -83,6 +83,8 @@ abstract class Profile with _$Profile {
     SubscriptionInfo? subscriptionInfo,
     @Default(true) bool autoUpdate,
     @Default({}) SelectedMap selectedMap,
+    // MeowX：selectedMap 里记住的节点的标识（节点名 → 标识），节点改名后靠它认回原来选的，见 resolveSelections
+    @JsonKey(name: 'meow-selected-node-ids') @Default({}) Map<String, String> selectedNodeIds,
     @Default({}) Set<String> unfoldSet,
     @Default(OverrideData()) OverrideData overrideData,
     @JsonKey(includeToJson: false, includeFromJson: false)
@@ -260,23 +262,30 @@ extension ProfileExtension on Profile {
       }
     }
     final file = await getFile();
-    // MeowX：节点只是改了名（主控开了「节点名称追加流量与有效期」，用量一变名字就变）时，
-    // 把保存的选择跟着换成新名字，不然每更新一次订阅各组的选择就丢一次。见 renamedNodes
-    SelectedMap? remapped;
-    if (selectedMap.isNotEmpty && await file.exists()) {
-      try {
-        final previous = await file.readAsString();
-        final updated = content;
-        final only = selectedMap.values.toSet();
-        if (previous != updated) {
-          remapped = remapSelections(selectedMap, await Isolate.run(() => renamedNodes(previous, updated, only: only)));
-        }
-      } catch (e) {
-        commonPrint.log('remap selections after profile update failed: $e');
-      }
-    }
+    final resolved = await _meowResolveSelections(file, content);
     await file.writeAsString(content);
-    return copyWith(lastUpdateDate: DateTime.now(), selectedMap: remapped ?? selectedMap);
+    return copyWith(
+      lastUpdateDate: DateTime.now(),
+      selectedMap: resolved?.selectedMap ?? selectedMap,
+      selectedNodeIds: resolved?.nodeIds ?? selectedNodeIds,
+    );
+  }
+
+  /// MeowX：订阅文件要换成 [content] 之前，把保存的选择按节点标识跟过去（节点只是改了名时认回原来选的；
+  /// 主控开了「节点名称追加流量与有效期」时用量一变名字就变）。见 resolveSelections。不用换时返回 null
+  Future<({SelectedMap selectedMap, Map<String, String> nodeIds})?> _meowResolveSelections(File file, String content) async {
+    if (selectedMap.isEmpty || !await file.exists()) return null;
+    try {
+      final previous = await file.readAsString();
+      if (previous == content) return null;
+      final saved = selectedMap, savedIds = selectedNodeIds;
+      return await Isolate.run(
+        () => resolveSelections(previousYaml: previous, updatedYaml: content, saved: saved, savedIds: savedIds),
+      );
+    } catch (e) {
+      commonPrint.log('resolve selections after profile update failed: $e');
+      return null;
+    }
   }
 
   Future<Profile> saveFileWithString(String value) async {
@@ -308,7 +317,12 @@ extension ProfileExtension on Profile {
       }
     }
     final file = await getFile();
+    final resolved = await _meowResolveSelections(file, content);
     await file.writeAsString(content);
-    return copyWith(lastUpdateDate: DateTime.now());
+    return copyWith(
+      lastUpdateDate: DateTime.now(),
+      selectedMap: resolved?.selectedMap ?? selectedMap,
+      selectedNodeIds: resolved?.nodeIds ?? selectedNodeIds,
+    );
   }
 }
