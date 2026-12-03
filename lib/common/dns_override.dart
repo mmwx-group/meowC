@@ -85,6 +85,16 @@ bool matchDomainPattern(String pattern, Iterable<String> domains) {
   });
 }
 
+/// nameserver-policy / proxy-server-nameserver-policy 的键拆成一个个域名模式：普通域名键按逗号并列（同 mihomo 与内核），
+/// 去首尾空白、空项丢掉；`geosite:` / `rule-set:` 键的逗号是并列的类别 / 规则集名，不拆；不带逗号的键原样返回
+List<String> splitPolicyKey(String key) {
+  final lower = key.toLowerCase();
+  if (!key.contains(',') || lower.startsWith('geosite:') || lower.startsWith('rule-set:')) {
+    return [key];
+  }
+  return key.split(',').map((part) => part.trim()).where((part) => part.isNotEmpty).toList();
+}
+
 String stripDnsSuffix(String dns) {
   final hashIndex = dns.indexOf('#');
   if (hashIndex == -1) return dns;
@@ -213,7 +223,11 @@ void applyDnsNodeOverride(
   };
   final proxyServerPolicy = <String, dynamic>{};
   for (final entry in originalPolicy.entries) {
-    if (!matchDomainPattern(entry.key, proxyDomains)) continue;
+    // 域名键可以逗号并列（'www.a.com,+.b.cn'）：拆开逐个比，命中的那个模式单独写进生成的策略
+    final matched = splitPolicyKey(entry.key)
+        .where((pattern) => matchDomainPattern(pattern, proxyDomains))
+        .toList();
+    if (matched.isEmpty) continue;
 
     final value = entry.value;
     final strippedValue = value is List
@@ -221,7 +235,9 @@ void applyDnsNodeOverride(
         : stripDnsSuffix(value.toString());
     if (strippedValue is List && strippedValue.isEmpty) continue;
 
-    proxyServerPolicy[entry.key] = strippedValue;
+    for (final pattern in matched) {
+      proxyServerPolicy[pattern] = strippedValue;
+    }
   }
 
   final originalFakeIpFilter = (originalDns['fake-ip-filter'] as List?) ?? const [];
