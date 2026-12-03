@@ -359,7 +359,8 @@ Future<void> showCustomRuleEditor(BuildContext context, WidgetRef ref, {int? ind
                     height: 38,
                     fontSize: 13,
                     onCard: true,
-                    items: [for (final m in const [MeowRuleMatch.domain, MeowRuleMatch.suffix]) (m, t.match(m))],
+                    // 顺序同 MeowX：「含子域名」在前（缺省选它）、「仅此域名」在后
+                    items: [for (final m in const [MeowRuleMatch.suffix, MeowRuleMatch.domain]) (m, t.match(m))],
                     value: match,
                     onChanged: (v) => setState(() => match = v),
                   ),

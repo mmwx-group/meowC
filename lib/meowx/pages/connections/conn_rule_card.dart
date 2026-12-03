@@ -104,7 +104,8 @@ class _ConnRuleCardState extends ConsumerState<ConnRuleCard> {
             MeowSegment<MeowRuleMatch>(
               height: 40,
               onCard: true,
-              items: [for (final m in const [MeowRuleMatch.domain, MeowRuleMatch.suffix]) (m, text.match(m))],
+              // 顺序同 MeowX：「含子域名」在前（缺省选它）、「仅此域名」在后
+              items: [for (final m in const [MeowRuleMatch.suffix, MeowRuleMatch.domain]) (m, text.match(m))],
               value: _match,
               onChanged: (v) => setState(() => _match = v),
             ),

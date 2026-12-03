@@ -188,6 +188,8 @@ void main() {
     expect(find.text('当前规则'), findsNothing);
     expect(find.text('还没有本地规则，按订阅规则分流'), findsOneWidget);
     expect(find.text(_ruleModeCaption), findsOneWidget);
+    // 分段的顺序同 MeowX：「含子域名」在前、「仅此域名」在后
+    expect(tester.getCenter(find.text('含子域名')).dx, lessThan(tester.getCenter(find.text('仅此域名')).dx));
 
     // 点「代理」：弹出组菜单，最上面是跟随主代理组；默认含子域名
     await tester.tap(find.text('代理'));
@@ -388,7 +390,12 @@ void main() {
     expect(find.text('域名或 IP，如 example.com'), findsOneWidget);
     expect(find.text('可以直接粘贴网址，会去掉协议头、路径与端口。不支持通配符与网段。'), findsOneWidget);
     expect(find.text('匹配方式'), findsOneWidget);
+    // 缺省选「含子域名」，它排在「仅此域名」前面（同 MeowX）
     expect(find.text('example.com 与它的所有子域名（DOMAIN-SUFFIX）'), findsOneWidget);
+    expect(
+      tester.getCenter(find.descendant(of: dialog, matching: find.text('含子域名'))).dx,
+      lessThan(tester.getCenter(find.descendant(of: dialog, matching: find.text('仅此域名'))).dx),
+    );
     expect(find.text('动作'), findsOneWidget);
     expect(find.descendant(of: dialog, matching: find.text('代理组')), findsNothing); // 动作不是代理时没有这一行
     expect(find.text('删除规则'), findsNothing); // 新增时没有
@@ -591,6 +598,10 @@ void main() {
       expect(find.descendant(of: dialog, matching: find.text(text)), findsOneWidget, reason: text);
     }
     expect(find.text('example.com and all its subdomains (DOMAIN-SUFFIX)'), findsOneWidget);
+    expect(
+      tester.getCenter(find.descendant(of: dialog, matching: find.text('Include Subdomains'))).dx,
+      lessThan(tester.getCenter(find.descendant(of: dialog, matching: find.text('This Domain Only'))).dx),
+    );
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
 

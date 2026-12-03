@@ -367,3 +367,4 @@
   - 编辑框（`showCustomRuleEditor`）：文字逐字同 MeowX 的 `CustomRuleEditor`（输入框提示与说明、「匹配方式」及其说明、「动作」、「代理组」、不合法的提示、取消 / 保存，没输入时保存不可点）；编辑时多一个「删除规则」（已同步的同样问要不要也从主控删）。`state/custom_rules.dart` 的 `customRuleHostInvalidMessage` 随之删掉。
   - 编辑框内容定宽 400（`customRuleEditorWidth`）：AlertDialog 按固有宽度排版，而分段里的 LayoutBuilder 报不出固有宽度，debug 包在屏宽超过 360 时会抛「LayoutBuilder does not support returning intrinsic dimensions」（release 不抛）。窄屏上照旧是屏宽 − 80。
   - 测试：`test/meowx/pages/local_rules_text_test.dart`（简体回落逐条等于 arb 的 zh_CN、三种语言都接上了、由值拼出来的句子），`custom_rules_test.dart` 加编辑框在 400 / 412 / 840 / 1280 宽下不抛例外、编辑框里删除、英文界面。
+  - 2026-12-03：连接详情与编辑框里「匹配方式」分段的顺序统一成 MeowX 的——「含子域名」在前（缺省选它）、「仅此域名」在后（以前相反）；文字不变。
