@@ -339,6 +339,10 @@ abstract class MeowMesh with _$MeowMesh {
     /// 「白名单节点经喵窝连线」（缺省开，老配置没有这个键也算开）：开着且喵窝开着时，拉本主控订阅带 `X-MeowX-Mesh: on`，
     /// 订阅里的白名单节点（`_mmwx-mesh`）经喵窝拨号。本机偏好，退出登录不清（见 lib/meowx/config/mesh_whitelist.dart）
     @Default(true) bool whitelistViaMesh,
+
+    /// 「允许喵窝里的设备访问这台电脑」（缺省关，只在 Windows / Linux 生效）：开着时注入的喵窝节点带 `accept-inbound`，
+    /// 内核把别的设备发到本机喵窝地址的连接转到本机物理网卡地址的同一端口（不转到 127.0.0.1）。本机偏好，退出登录不清
+    @Default(false) bool acceptInbound,
   }) = _MeowMesh;
 
   factory MeowMesh.fromJson(Map<String, Object?> json) => _$MeowMeshFromJson(json);

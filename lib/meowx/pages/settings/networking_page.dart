@@ -275,6 +275,11 @@ class MeshDetails extends ConsumerWidget {
             const MeshHostnameRow(),
           ],
         ),
+        // 允许别的设备访问这台电脑：只 Windows / Linux（别的设备连上面那行「本机地址」）
+        if (ref.watch(meshAcceptInboundSupportedProvider)) ...[
+          const SizedBox(height: 12),
+          const MeshAcceptInboundSection(),
+        ],
         if (state.devices.isNotEmpty) ...[
           const SizedBox(height: 12),
           MeSection(
@@ -729,6 +734,47 @@ class MeshWhitelistSection extends ConsumerWidget {
           onChanged: (v) => ref
               .read(meowSettingProvider.notifier)
               .updateState((s) => s.copyWith(mesh: s.mesh.copyWith(whitelistViaMesh: v))),
+        ),
+      ],
+    );
+  }
+}
+
+/// 「允许喵窝里的设备访问这台电脑」开关（只 Windows / Linux，放不放由调用方按 [meshAcceptInboundSupportedProvider] 决定）：
+/// 缺省关，本机偏好、退出登录不清。拨动后由 MeshController 重新应用配置（喵窝节点带 / 不带 `accept-inbound`）。
+/// 对应 OpenWrt 版的「允许喵窝里的设备访问路由器本身」。别的设备连的是这台电脑的喵窝地址（上面「本机地址」一行）。
+class MeshAcceptInboundSection extends ConsumerStatefulWidget {
+  const MeshAcceptInboundSection({super.key});
+
+  @override
+  ConsumerState<MeshAcceptInboundSection> createState() => _MeshAcceptInboundSectionState();
+}
+
+class _MeshAcceptInboundSectionState extends ConsumerState<MeshAcceptInboundSection> {
+  bool _applying = false;
+
+  Future<void> _set(bool on) async {
+    if (_applying) return;
+    setState(() => _applying = true);
+    try {
+      await ref.read(meshProvider.notifier).setAcceptInbound(on);
+    } finally {
+      if (mounted) setState(() => _applying = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final name = meowNestName(context);
+    final on = ref.watch(meowSettingProvider.select((s) => s.mesh.acceptInbound));
+    return MeSection(
+      children: [
+        MeSwitchRow(
+          label: '允许$name里的设备访问这台电脑（远程桌面、SSH、文件共享…）',
+          subtitle: '开启后，$name里的其它设备可以用这台电脑的$name地址连到它对外开放的服务；只对本机开放的服务（127.0.0.1）不受影响。',
+          subtitleMaxLines: null,
+          value: on,
+          onChanged: _applying ? null : (v) => unawaited(_set(v)),
         ),
       ],
     );

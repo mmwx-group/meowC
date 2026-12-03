@@ -368,3 +368,13 @@
   - 编辑框内容定宽 400（`customRuleEditorWidth`）：AlertDialog 按固有宽度排版，而分段里的 LayoutBuilder 报不出固有宽度，debug 包在屏宽超过 360 时会抛「LayoutBuilder does not support returning intrinsic dimensions」（release 不抛）。窄屏上照旧是屏宽 − 80。
   - 测试：`test/meowx/pages/local_rules_text_test.dart`（简体回落逐条等于 arb 的 zh_CN、三种语言都接上了、由值拼出来的句子），`custom_rules_test.dart` 加编辑框在 400 / 412 / 840 / 1280 宽下不抛例外、编辑框里删除、英文界面。
   - 2026-12-03：连接详情与编辑框里「匹配方式」分段的顺序统一成 MeowX 的——「含子域名」在前（缺省选它）、「仅此域名」在后（以前相反）；文字不变。
+
+## 2026-12-03 · 允许喵窝里的设备访问这台电脑（Windows / Linux；对应 OpenWrt 版「允许喵窝里的设备访问路由器本身」）
+- 起因：内核里的喵窝是用户态的 tsnet，没有系统网卡——别的设备连这台电脑的喵窝地址，连接到了 tsnet 的协议栈却没有人接，连不上。
+- `lib/models/meow.dart MeowMesh`：加 `acceptInbound`（缺省关；本机偏好，退出登录 / 退出喵窝都不清；老配置没有这个键 = 关）。
+- 其余都在 `lib/meowx/`：
+  - `config/mesh_config.dart`：`MeshInjection.acceptInbound`——开着时注入的喵窝节点多一个键 `accept-inbound: true`；`meshAcceptInboundOn`（只在桌面且开关开着时生效，安卓设置里就算有值也不带）。
+  - `state/mesh.dart`：`MeshRuntime.acceptInboundSupported`（Windows / Linux；单测里一律当没有，同 `isLinuxDesktop` 的做法）、`meshAcceptInboundSupportedProvider`、`MeshController.setAcceptInbound`（写设置；喵窝开着时重新应用配置，内核按新配置重建喵窝节点，同改设备名）。
+  - `pages/settings/networking_page.dart`：「组网」页选了喵窝时、「本机地址 / 设备名」那一节下面多一个开关「允许喵窝里的设备访问这台电脑（远程桌面、SSH、文件共享…）」与一行说明（`MeshAcceptInboundSection`，只 Windows / Linux 显示；文字写死简体，同这一页别的行）。别的设备连的就是上面「本机地址」那一行，不另外重复显示。
+- 内核（meowx-core，子模块）：tailscale 出站认 `accept-inbound`——别的设备发到本机喵窝地址（v4 / v6）的 TCP / UDP 转到**本机物理网卡地址**的同一端口（不转到 127.0.0.1：只绑回环的服务不暴露），内核自己监听的端口（代理入站、控制接口、DNS）不转，本机没人监听时对端直接收到 RST；同时在转的 TCP / UDP 各 256 条为限。旧内核不认识这个键、忽略它（开关拨了也不生效）。
+- 测试：`test/meowx/config/mesh_config_test.dart`（节点带不带这个键、安卓不带、设置读写）、`test/meowx/state/mesh_accept_inbound_test.dart`、`test/meowx/pages/networking_page_test.dart`（桌面显示并能拨、安卓不显示、没选喵窝不显示）。

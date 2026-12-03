@@ -178,6 +178,55 @@ void main() {
     });
   });
 
+  group('允许喵窝里的设备访问这台电脑（accept-inbound）', () {
+    tearDown(() => meshRuntime.acceptInboundSupported = false);
+
+    test('节点：开着才带 accept-inbound，关着不写这个键', () {
+      const off = MeshInjection(controlUrl: 'https://ctl.example', hostname: 'pc');
+      expect(off.node().containsKey('accept-inbound'), isFalse);
+      const on = MeshInjection(controlUrl: 'https://ctl.example', hostname: 'pc', acceptInbound: true);
+      expect(on.node()['accept-inbound'], isTrue);
+      // 别的键不受影响
+      expect({...on.node()}..remove('accept-inbound'), off.node());
+    });
+
+    test('生不生效：桌面且开关开着；安卓（不支持的平台）开关有值也不生效', () {
+      expect(meshAcceptInboundOn(const MeowMesh(acceptInbound: true), supported: true), isTrue);
+      expect(meshAcceptInboundOn(const MeowMesh(), supported: true), isFalse);
+      expect(meshAcceptInboundOn(const MeowMesh(acceptInbound: true), supported: false), isFalse);
+    });
+
+    test('注入的喵窝节点：桌面开着带上，关着 / 安卓不带', () {
+      const base = MeowMesh(enabled: true, controlUrl: 'https://ctl.example', hostname: 'pc');
+      final on = MeowSettings(mesh: base.copyWith(acceptInbound: true));
+      meshRuntime.acceptInboundSupported = true;
+      expect(meshRuntime.injection(on)!.node()['accept-inbound'], isTrue);
+      expect(meshRuntime.injection(const MeowSettings(mesh: base))!.node().containsKey('accept-inbound'), isFalse);
+      meshRuntime.acceptInboundSupported = false; // 安卓
+      expect(meshRuntime.injection(on)!.node().containsKey('accept-inbound'), isFalse);
+    });
+
+    test('写进运行配置：注入的「喵窝」节点带 accept-inbound', () {
+      final raw = <String, dynamic>{'proxies': <dynamic>[]};
+      applyMeowNetworking(
+        raw,
+        const [],
+        stripTailscale: true,
+        mesh: const MeshInjection(controlUrl: 'https://ctl.example', hostname: 'pc', acceptInbound: true),
+      );
+      final node = (raw['proxies'] as List).single as Map;
+      expect((node['name'], node['type'], node['accept-inbound']), (meshOutboundName, 'tailscale', true));
+    });
+
+    test('设置读写：缺省关，老配置没有这个键也算关；存取往返不丢', () {
+      expect(const MeowMesh().acceptInbound, isFalse);
+      expect(MeowMesh.fromJson(const {'enabled': true}).acceptInbound, isFalse);
+      final saved = const MeowMesh(enabled: true, acceptInbound: true).toJson();
+      expect(saved['acceptInbound'], isTrue);
+      expect(MeowMesh.fromJson(saved).acceptInbound, isTrue);
+    });
+  });
+
   group('IPv4 网段', () {
     test('解析与包含', () {
       final c = Ipv4Cidr.parse('192.168.1.77/24')!;
