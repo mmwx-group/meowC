@@ -30,6 +30,7 @@ import 'common/common.dart';
 import 'meowx/app/strings.dart';
 import 'meowx/config/direct_profile.dart';
 import 'meowx/panel/account.dart';
+import 'meowx/state/selection_sync.dart';
 import 'meowx/update/update_dialog.dart';
 import 'meowx/update/update_state.dart';
 import 'meowx/update/update_manifest.dart';
@@ -940,26 +941,13 @@ class AppController {
 
       final currentProfile = _ref.read(currentProfileProvider);
       if (currentProfile != null) {
-        final selectedMap = Map<String, String>.from(
-          currentProfile.selectedMap,
+        // MeowX：保存的节点暂时不在组里时不写回，见 syncSelectionsFromCore
+        final selectedMap = syncSelectionsFromCore(
+          previous: currentGroups,
+          current: newGroups,
+          saved: currentProfile.selectedMap,
         );
-        bool hasChanged = false;
-
-        for (final newGroup in newGroups) {
-          final oldGroup = currentGroups.firstWhereOrNull(
-            (g) => g.name == newGroup.name,
-          );
-          if (oldGroup != null &&
-              newGroup.type == GroupType.Selector &&
-              newGroup.now != oldGroup.now) {
-            if (selectedMap[newGroup.name] != newGroup.realNow) {
-              selectedMap[newGroup.name] = newGroup.realNow;
-              hasChanged = true;
-            }
-          }
-        }
-
-        if (hasChanged) {
+        if (selectedMap != null) {
           _ref
               .read(profilesProvider.notifier)
               .setProfile(currentProfile.copyWith(selectedMap: selectedMap));
