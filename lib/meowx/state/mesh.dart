@@ -53,6 +53,11 @@ class MeshRuntime {
 
   List<String> localIPv4s = const [];
 
+  /// 这个平台有没有「允许喵窝里的设备访问这台电脑」：只 Windows / Linux（安卓不显示也不生效）。
+  /// 单测里一律当没有（CI 在 Linux 上跑，同 isLinuxDesktop 的做法），要测的用例自己改它
+  bool acceptInboundSupported =
+      (Platform.isWindows || Platform.isLinux) && !Platform.environment.containsKey('FLUTTER_TEST');
+
   /// 当前订阅（去掉之前）里的 Tailscale 组网节点名：「组网」页据此判断 Tailscale 那一项可不可选
   final subscriptionNodes = ValueNotifier<List<String>>(const []);
 
@@ -82,6 +87,7 @@ class MeshRuntime {
       magicDns: m.magicDns,
       sites: meshActiveSites(m.routes, localIPv4s),
       authKey: authKey,
+      acceptInbound: meshAcceptInboundOn(m, supported: acceptInboundSupported),
     );
   }
 }
@@ -141,6 +147,9 @@ final meshWhitelistOnProvider = Provider<bool>((ref) => ref.watch(meowSettingPro
 final meshWhitelistSwitchVisibleProvider = Provider<bool>(
   (ref) => ref.watch(meowSettingProvider.select((s) => s.account.token.isNotEmpty && meshListedAccount(s.mesh.panelReason))),
 );
+
+/// 「允许喵窝里的设备访问这台电脑」开关显不显示：只 Windows / Linux。
+final meshAcceptInboundSupportedProvider = Provider<bool>((ref) => meshRuntime.acceptInboundSupported);
 
 /// 当前订阅里的 Tailscale 组网节点名（应用配置时记下的）。
 final subscriptionTailscaleNodesProvider = Provider<List<String>>((ref) {
@@ -840,6 +849,19 @@ class MeshController extends Notifier<MeshState> {
     commonPrint.log('喵窝：设备名改为 $effective${parsed.name.isEmpty ? '（自动）' : ''}');
     if (before.enabled && effective != before.hostname) await _apply();
     return null;
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // 允许喵窝里的设备访问这台电脑
+
+  /// 拨「允许喵窝里的设备访问这台电脑」（只 Windows / Linux 有这个开关）。没开喵窝也能先设好；
+  /// 喵窝开着时重新应用配置：内核按新配置重建喵窝节点（带 / 不带 `accept-inbound`），同改设备名。
+  Future<void> setAcceptInbound(bool on) async {
+    final before = _mesh;
+    if (on == before.acceptInbound) return;
+    _updateMesh((m) => m.copyWith(acceptInbound: on));
+    commonPrint.log('喵窝：${on ? '允许' : '不再允许'}别的设备访问这台电脑');
+    if (before.enabled && meshRuntime.acceptInboundSupported) await _apply();
   }
 
   /// 入网 / 打开时用的设备名：自定义的优先，没有就用自动名

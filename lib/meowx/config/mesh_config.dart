@@ -44,6 +44,10 @@ String meshHostname(String raw, {String fallback = 'meowx'}) {
   return s.isEmpty ? fallback : s;
 }
 
+/// 「允许喵窝里的设备访问这台电脑」这次生不生效：只在桌面（Windows / Linux，[supported]）且开关开着时。
+/// 安卓不显示这个开关，设置里就算有值（从桌面导过来的备份）也不生效。
+bool meshAcceptInboundOn(MeowMesh mesh, {required bool supported}) => supported && mesh.acceptInbound;
+
 /// 主控没给 MagicDNS 后缀时的缺省（Headscale 在主控里的缺省配置）
 const meshDefaultMagicDns = 'meowx.internal';
 
@@ -213,6 +217,7 @@ class MeshInjection {
     this.magicDns = '',
     this.sites = const [],
     this.authKey,
+    this.acceptInbound = false,
   });
 
   final String controlUrl;
@@ -225,6 +230,10 @@ class MeshInjection {
   /// 一次性入网 key：只在这台设备还没登记（或在主控被删了）时带上；登记过的设备靠状态目录里的设备密钥
   final String? authKey;
 
+  /// 允许喵窝里的设备访问这台电脑（见 [meshAcceptInboundOn]）：节点带 `accept-inbound`，内核把别的设备发到本机喵窝地址的
+  /// 连接转到本机物理网卡地址的同一端口
+  final bool acceptInbound;
+
   /// 喵窝节点（`type: tailscale`）。不进任何分组、不参与测速（只被规则与 DNS 引用）
   Map<String, dynamic> node() => {
     'name': meshOutboundName,
@@ -235,6 +244,7 @@ class MeshInjection {
     'accept-routes': true,
     'udp': true,
     if (authKey != null && authKey!.isNotEmpty) 'auth-key': authKey,
+    if (acceptInbound) 'accept-inbound': true,
   };
 
   /// 喵窝的规则：设备地址段 → MagicDNS 后缀 → 站点网段。写进内核的 `priority-rules`（先于出站模式匹配，
