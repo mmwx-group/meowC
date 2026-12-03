@@ -8,6 +8,7 @@ import 'package:bett_box/models/meow.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // 本地规则：指定代理组 + 同步到主控的线上格式、应答解析、同步状态（规格 MeowX 仓库 Design/local-rules.md）。
+// 这里只验值；给用户看的句子在 pages/local_rules_text_test.dart。
 // 用例对照 MeowX 的 LocalRulesTests；`主控真实应答` 那几段是主控仓库 local_rules_test.go 跑出来的原文，一个字没改。
 
 MeowCustomRule _r(String value, MeowRuleAction action, {MeowRuleMatch match = MeowRuleMatch.domain, String? group}) =>
@@ -110,21 +111,9 @@ void main() {
       );
     });
 
-    test('界面上怎么写：直连 / 代理（主代理组）/ 组名 / 拒绝；不生效的带原因', () {
-      const groups = {'节点选择', 'AI'};
-      expect(customRuleDisplay(_r('a', _direct), mainGroup: '节点选择', groups: groups), (text: '直连', inactiveReason: null));
-      expect(customRuleDisplay(_r('a', _reject), mainGroup: '节点选择', groups: groups), (text: '拒绝', inactiveReason: null));
-      expect(customRuleDisplay(_r('a', _proxy), mainGroup: '节点选择', groups: groups), (text: '代理（节点选择）', inactiveReason: null));
-      expect(customRuleDisplay(_r('a', _proxy, group: 'AI'), mainGroup: '节点选择', groups: groups), (text: 'AI', inactiveReason: null));
-      expect(
-        customRuleDisplay(_r('a', _proxy, group: '日本'), mainGroup: '节点选择', groups: groups),
-        (text: '日本', inactiveReason: '「日本」不在当前订阅，暂不生效'),
-      );
-      expect(
-        customRuleDisplay(_r('a', _proxy), mainGroup: null, groups: const {}),
-        (text: '代理', inactiveReason: '当前订阅没有代理组，暂不生效'),
-      );
+    test('规则文本：DOMAIN / DOMAIN-SUFFIX / 单个 IP 的网段', () {
       expect(customRuleText(_r('a.test', _direct, match: MeowRuleMatch.suffix)), 'DOMAIN-SUFFIX,a.test');
+      expect(customRuleText(_r('a.test', _direct)), 'DOMAIN,a.test');
       expect(customRuleText(_r('1.2.3.4', _direct, match: MeowRuleMatch.ip)), 'IP-CIDR,1.2.3.4/32');
       expect(customRuleText(_r('2001:db8::1', _direct, match: MeowRuleMatch.ip)), 'IP-CIDR6,2001:db8::1/128');
     });
@@ -206,7 +195,6 @@ void main() {
       expect(reply.templateOnly && reply.canWrite && !reply.subscriptionOk, isTrue);
       expect((reply.subscriptionName, reply.counts.changes, reply.missingGroupCount), ('全部节点', 2, 1));
       expect(localRulesCanSync(reply), isTrue);
-      expect(localRulesTemplateNote(reply), '规则只写进这个模板：用它的订阅都会带上这些规则');
     });
 
     test('宽松解析：不认识的状态按 invalid、match 不认识的条目丢掉；出错应答；不是对象', () {
@@ -246,47 +234,41 @@ void main() {
       expect(LocalRulesReply.parse(null), isNull);
     });
 
-    test('状态码与应答变成结果或给用户看的一句话', () {
+    test('状态码与应答变成结果或出错的种类（句子在 LocalRulesText 里拼）', () {
       const ok = {
         'success': true,
         'subscription': {'ok': true, 'name': 'A'},
       };
       expect(localRulesCallResult(200, ok).reply?.subscriptionName, 'A');
-      expect(localRulesCallResult(200, ok).error, isNull);
+      expect(localRulesCallResult(200, ok).failure, isNull);
+      LocalRulesFailure? failure(int status, Map<String, dynamic>? body) {
+        final r = localRulesCallResult(status, body);
+        expect(r.reply, isNull);
+        return r.failure;
+      }
+
       // 老主控没有这个接口：纯文本 404（解不出 JSON）或不带 error 的 404
-      expect(localRulesCallResult(404, null), (reply: null, error: '这台主控还不支持同步本地规则，请先更新主控'));
-      expect(localRulesCallResult(404, const {}).error, '这台主控还不支持同步本地规则，请先更新主控');
-      expect(localRulesCallResult(404, const {'error': '找不到这份订阅'}).error, '找不到这份订阅');
-      expect(localRulesCallResult(401, const {'error': 'unauthorized'}).error, '登录已过期，重新登录后再试');
-      expect(localRulesCallResult(200, null).error, '主控应答无法解析');
-      expect(localRulesCallResult(500, const {'success': false, 'error': '写入失败'}).error, '写入失败');
-      expect(localRulesCallResult(400, const {'success': false}).error, '主控拒绝了这次请求（400）');
+      expect(failure(404, null), const LocalRulesFailure(LocalRulesFailureKind.unsupported));
+      expect(failure(404, const {}), const LocalRulesFailure(LocalRulesFailureKind.unsupported));
+      expect(failure(404, const {'error': '找不到这份订阅'}), const LocalRulesFailure(LocalRulesFailureKind.message, message: '找不到这份订阅'));
+      expect(failure(401, const {'error': 'unauthorized'}), const LocalRulesFailure(LocalRulesFailureKind.expired));
+      expect(failure(200, null), const LocalRulesFailure(LocalRulesFailureKind.unparseable));
+      expect(failure(500, const {'success': false, 'error': '写入失败'}), const LocalRulesFailure(LocalRulesFailureKind.message, message: '写入失败'));
+      expect(failure(400, const {'success': false}), const LocalRulesFailure(LocalRulesFailureKind.rejected, status: 400));
     });
 
-    test('同步页上的文字', () {
+    test('确认按钮可不可点：有地方可写、且这次真的有改动；同步成功记的日志', () {
       const reply = LocalRulesReply(
         success: true,
         subscriptionOk: true,
         templateWrite: true,
         templateFilename: 'default.yaml',
-        templateSkipped: 1,
         counts: LocalRulesCounts(add: 2, update: 1, unchanged: 2, skip: 1, remove: 1, remoteTotal: 9),
       );
       expect(localRulesCanSync(reply), isTrue);
-      expect(localRulesConfirmTitle(reply), '同步 3 条到主控');
-      expect(localRulesTemplateNote(reply), '你是管理员，这份订阅关联了这个模板：用它的订阅都会带上这些规则（1 条指定的组模板里没有，不写进模板）');
-      expect(localRulesDoneSummary(reply), '新增 2 · 更新 1 · 删除 1 · 跳过 1 · 同时写了模板 default.yaml');
       expect(localRulesSyncedLog(reply), '本地规则已同步到主控：新增 2、更新 1、删除 1、跳过 1（同时写了模板 default.yaml）');
-
-      const same = LocalRulesReply(success: true, subscriptionOk: true, counts: LocalRulesCounts(unchanged: 3, remoteTotal: 3));
-      expect(localRulesCanSync(same), isFalse);
-      expect(localRulesConfirmTitle(same), '没有要同步的改动');
-      expect(localRulesDoneSummary(same), '新增 0 · 更新 0');
-
-      const denied = LocalRulesReply(success: true, subscriptionReason: '没有权限', counts: LocalRulesCounts(add: 1));
-      expect(localRulesCanSync(denied), isFalse);
-      expect(localRulesConfirmTitle(denied), '不能同步');
-
+      expect(localRulesCanSync(const LocalRulesReply(success: true, subscriptionOk: true, counts: LocalRulesCounts(unchanged: 3))), isFalse);
+      expect(localRulesCanSync(const LocalRulesReply(success: true, counts: LocalRulesCounts(add: 1))), isFalse);
       const templateOnly = LocalRulesReply(
         success: true,
         templateOnly: true,
@@ -294,25 +276,8 @@ void main() {
         templateFilename: 'base.yaml',
         counts: LocalRulesCounts(add: 1),
       );
-      expect(localRulesDoneSummary(templateOnly), '新增 1 · 更新 0 · 写进了模板 base.yaml');
+      expect(localRulesCanSync(templateOnly), isTrue);
       expect(localRulesSyncedLog(templateOnly), '本地规则已同步到主控：新增 1、更新 0、删除 0、跳过 0（只写了模板 base.yaml）');
-
-      expect(
-        localRulesOutcome(const LocalRulesItem(id: 'domain:a', status: LocalRulesItemStatus.ok, line: 'DOMAIN,a,AI', target: 'AI')),
-        (text: 'DOMAIN,a,AI', ok: true),
-      );
-      expect(
-        localRulesOutcome(const LocalRulesItem(id: 'domain:a', status: LocalRulesItemStatus.missingGroup, group: '日本')),
-        (text: '主控那份里没有「日本」，跳过', ok: false),
-      );
-      expect(
-        localRulesOutcome(const LocalRulesItem(id: 'domain:a', status: LocalRulesItemStatus.invalid, reason: '值不合法')),
-        (text: '跳过：值不合法', ok: false),
-      );
-      expect(
-        localRulesOutcome(const LocalRulesItem(id: 'domain:a', status: LocalRulesItemStatus.invalid)),
-        (text: '主控不接受这条规则，跳过', ok: false),
-      );
     });
   });
 
@@ -379,20 +344,24 @@ void main() {
       expect(viaSubDomain.target?.scope, 'panel.example|file:a.yaml');
     });
 
-    test('不能同步时各写各的原因', () {
-      String? reason({String host = 'panel.example', String token = 't', String? url = 'https://panel.example/x/abc', SubscriptionMeta? m}) =>
-          localRulesAvailability(host: host, token: token, profileUrl: url, profileName: 'Pro', meta: m).reason;
-      expect(reason(token: '', m: meta()), '登录主控后才能同步');
-      expect(reason(host: '', m: meta()), '登录主控后才能同步');
-      expect(reason(url: null), '当前没有在用的订阅');
-      expect(reason(url: ' '), '当前没有在用的订阅');
-      expect(reason(url: 'https://other.example/sub', m: meta()), '当前在用的不是登录的这台主控的订阅');
+    test('不能同步时各有各的原因', () {
+      LocalRulesUnavailable? reason({String host = 'panel.example', String token = 't', String? url = 'https://panel.example/x/abc', SubscriptionMeta? m}) {
+        final a = localRulesAvailability(host: host, token: token, profileUrl: url, profileName: 'Pro', meta: m);
+        expect(a.target, isNull);
+        return a.reason;
+      }
+
+      expect(reason(token: '', m: meta()), LocalRulesUnavailable.notLoggedIn);
+      expect(reason(host: '', m: meta()), LocalRulesUnavailable.notLoggedIn);
+      expect(reason(url: null), LocalRulesUnavailable.noSubscription);
+      expect(reason(url: ' '), LocalRulesUnavailable.noSubscription);
+      expect(reason(url: 'https://other.example/sub', m: meta()), LocalRulesUnavailable.notOwnPanel);
       expect(
         reason(url: 'https://sub.example/x/abc', m: meta(realtimeUrl: 'https://other-panel.example')),
-        '当前在用的不是登录的这台主控的订阅',
+        LocalRulesUnavailable.notOwnPanel,
       );
-      expect(reason(m: meta(key: '')), '这份订阅没有带订阅标识：刷新一次订阅再试；仍然没有说明主控版本太旧');
-      expect(reason(), '这份订阅没有带订阅标识：刷新一次订阅再试；仍然没有说明主控版本太旧');
+      expect(reason(m: meta(key: '')), LocalRulesUnavailable.noSubKey);
+      expect(reason(), LocalRulesUnavailable.noSubKey);
     });
   });
 }

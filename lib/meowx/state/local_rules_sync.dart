@@ -93,7 +93,7 @@ class LocalRulesSyncView {
   const LocalRulesSyncView({
     this.phase = LocalRulesPhase.idle,
     this.reply,
-    this.error,
+    this.failure,
     this.onMissing = LocalRulesOnMissing.skip,
     this.state = const LocalRulesSyncState(),
   });
@@ -103,8 +103,8 @@ class LocalRulesSyncView {
   /// ready / syncing / done 时的应答
   final LocalRulesReply? reply;
 
-  /// failed 时给用户看的原因
-  final String? error;
+  /// failed 时的原因（界面经 `LocalRulesText.failure` 换成句子）
+  final LocalRulesFailure? failure;
 
   /// 指定的组在主控那份里不存在时：跳过（缺省）或改走主代理组。改了要重新预览。
   final LocalRulesOnMissing onMissing;
@@ -113,14 +113,14 @@ class LocalRulesSyncView {
   LocalRulesSyncView _with({
     LocalRulesPhase? phase,
     LocalRulesReply? reply,
-    String? error,
+    LocalRulesFailure? failure,
     LocalRulesOnMissing? onMissing,
     LocalRulesSyncState? state,
   }) => LocalRulesSyncView(
     phase: phase ?? this.phase,
     // 换阶段时应答 / 原因按新阶段给的算，不沿用旧的
     reply: phase == null ? this.reply : reply,
-    error: phase == null ? this.error : error,
+    failure: phase == null ? this.failure : failure,
     onMissing: onMissing ?? this.onMissing,
     state: state ?? this.state,
   );
@@ -193,7 +193,7 @@ class LocalRulesSyncController extends Notifier<LocalRulesSyncView> {
     if (mine != _generation) return;
     state = result.reply != null
         ? state._with(phase: LocalRulesPhase.ready, reply: result.reply)
-        : state._with(phase: LocalRulesPhase.failed, error: result.error);
+        : state._with(phase: LocalRulesPhase.failed, failure: result.failure);
   }
 
   Future<void> sync(List<MeowCustomRule> rules) async {
@@ -210,17 +210,17 @@ class LocalRulesSyncController extends Notifier<LocalRulesSyncView> {
       commonPrint.log('MeowX: ${localRulesSyncedLog(reply)}');
       if (mine == _generation) state = state._with(phase: LocalRulesPhase.done, reply: reply);
     } else {
-      commonPrint.log('MeowX: 本地规则同步失败：${result.error}');
-      if (mine == _generation) state = state._with(phase: LocalRulesPhase.failed, error: result.error);
+      commonPrint.log('MeowX: 本地规则同步失败：${result.failure}');
+      if (mine == _generation) state = state._with(phase: LocalRulesPhase.failed, failure: result.failure);
     }
   }
 
-  /// 本机删掉了一条已同步的规则、用户选了「也从主控删掉」：发一次只带 `remove` 的同步。返回错误说明，null = 删掉了。
-  Future<String?> removeRemote(MeowCustomRule rule) async {
+  /// 本机删掉了一条已同步的规则、用户选了「也从主控删掉」：发一次只带 `remove` 的同步。返回没删成的原因，null = 删掉了。
+  Future<LocalRulesFailure?> removeRemote(MeowCustomRule rule) async {
     final target = _target;
-    if (target == null) return '现在连不上主控的这份订阅';
+    if (target == null) return const LocalRulesFailure(LocalRulesFailureKind.unavailable);
     final result = await _call(target, localRulesSyncPath, localRulesPayload(subKey: target.subKey, rules: const [], remove: [rule]));
-    if (result.reply == null) return result.error;
+    if (result.reply == null) return result.failure;
     commonPrint.log('MeowX: 已从主控删掉本地规则 ${customRuleText(rule)}');
     return null;
   }
@@ -233,9 +233,10 @@ class LocalRulesSyncController extends Notifier<LocalRulesSyncView> {
       final r = await ref.read(localRulesRpcProvider)(target, path, payload);
       return localRulesCallResult(r.status, r.body);
     } on PanelException catch (e) {
-      return (reply: null, error: e.message);
+      // 主控客户端抛的错自带说明（无法连接主控：… / 主控响应无法解密…），原样给用户看
+      return (reply: null, failure: LocalRulesFailure(LocalRulesFailureKind.message, message: e.message));
     } catch (e) {
-      return (reply: null, error: '连不上主控');
+      return (reply: null, failure: const LocalRulesFailure(LocalRulesFailureKind.unreachable));
     }
   }
 }

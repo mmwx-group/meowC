@@ -1,6 +1,7 @@
 // 本地规则同步到主控（规格 MeowX 仓库 Design/local-rules.md §3）：线上格式、请求体、应答解析、本机的同步状态、
-// 能不能同步的判断、同步页上的文字。都是纯函数与值类型，可单测；发请求与落盘在 state/local_rules_sync.dart。
-// 与 iOS / macOS 的 `LocalRulesSync.swift` + `LocalRulesSyncStore` 同一口径，文字逐字一致。
+// 能不能同步的判断。都是纯函数与值类型，可单测；发请求与落盘在 state/local_rules_sync.dart。
+// 与 iOS / macOS 的 `LocalRulesSync.swift` + `LocalRulesSyncStore` 同一口径。这里不出给用户看的文字：
+// 不能同步的原因、出错的种类都是值，界面经 `pages/settings/local_rules_text.dart` 的 `LocalRulesText` 换成当前语言的句子。
 
 import 'package:bett_box/models/meow.dart';
 import 'package:collection/collection.dart';
@@ -246,18 +247,69 @@ class LocalRulesReply {
   }
 }
 
-/// 一次请求的结果：[reply] 与 [error] 恰有一个不为 null。
-typedef LocalRulesCallResult = ({LocalRulesReply? reply, String? error});
+/// 一次请求没成的原因（界面经 `LocalRulesText.failure` 换成句子）。
+enum LocalRulesFailureKind {
+  /// 主控太旧，没有这些接口（404 且没有 error）
+  unsupported,
 
-/// 把加密通道带回的（HTTP 状态码, 解密后的 JSON）变成结果或给用户看的一句话。
+  /// 登录过期（401）
+  expired,
+
+  /// 应答不是 JSON 对象
+  unparseable,
+
+  /// 主控回了 `success: false` 却没说原因（带 HTTP 状态码）
+  rejected,
+
+  /// 主控给了原因（[LocalRulesFailure.message]），或发请求时抛的错带着说明：原样给用户看
+  message,
+
+  /// 没连上（没有可用的说明）
+  unreachable,
+
+  /// 现在不能同步（没登录 / 当前订阅不是这台主控的 / 没有订阅键）
+  unavailable,
+}
+
+class LocalRulesFailure {
+  const LocalRulesFailure(this.kind, {this.message, this.status = 0});
+
+  final LocalRulesFailureKind kind;
+
+  /// [LocalRulesFailureKind.message] 时的原文
+  final String? message;
+
+  /// [LocalRulesFailureKind.rejected] 时的 HTTP 状态码
+  final int status;
+
+  @override
+  bool operator ==(Object other) =>
+      other is LocalRulesFailure && other.kind == kind && other.message == message && other.status == status;
+
+  @override
+  int get hashCode => Object.hash(kind, message, status);
+
+  @override
+  String toString() => 'LocalRulesFailure(${kind.name}${message == null ? '' : ', $message'}${status == 0 ? '' : ', $status'})';
+}
+
+/// 一次请求的结果：[reply] 与 [failure] 恰有一个不为 null。
+typedef LocalRulesCallResult = ({LocalRulesReply? reply, LocalRulesFailure? failure});
+
+/// 把加密通道带回的（HTTP 状态码, 解密后的 JSON）变成应答或出错的种类。
 /// [body] 不是 JSON 对象时为 null（老主控对不认识的路径回纯文本 404）。
 LocalRulesCallResult localRulesCallResult(int status, Map<String, dynamic>? body) {
+  LocalRulesCallResult fail(LocalRulesFailureKind kind, {String? message}) =>
+      (reply: null, failure: LocalRulesFailure(kind, message: message, status: kind == LocalRulesFailureKind.rejected ? status : 0));
   final reply = LocalRulesReply.parse(body);
-  if (status == 404 && reply?.error == null) return (reply: null, error: '这台主控还不支持同步本地规则，请先更新主控');
-  if (status == 401) return (reply: null, error: '登录已过期，重新登录后再试');
-  if (reply == null) return (reply: null, error: '主控应答无法解析');
-  if (!reply.success) return (reply: null, error: reply.error ?? '主控拒绝了这次请求（$status）');
-  return (reply: reply, error: null);
+  if (status == 404 && reply?.error == null) return fail(LocalRulesFailureKind.unsupported);
+  if (status == 401) return fail(LocalRulesFailureKind.expired);
+  if (reply == null) return fail(LocalRulesFailureKind.unparseable);
+  if (!reply.success) {
+    final error = reply.error;
+    return error == null ? fail(LocalRulesFailureKind.rejected) : fail(LocalRulesFailureKind.message, message: error);
+  }
+  return (reply: reply, failure: null);
 }
 
 // ---- 本机的同步状态 ----
@@ -348,8 +400,23 @@ class LocalRulesTarget {
   int get hashCode => Object.hash(base, token, subKey, scope, name);
 }
 
-/// [target] 不为 null = 能同步；否则 [reason] 是给用户看的原因。
-typedef LocalRulesAvailability = ({LocalRulesTarget? target, String? reason});
+/// 不能同步的原因（界面经 `LocalRulesText.unavailable` 换成句子）。
+enum LocalRulesUnavailable {
+  /// 没登录主控
+  notLoggedIn,
+
+  /// 当前没有在用的订阅
+  noSubscription,
+
+  /// 当前在用的不是登录的这台主控的订阅
+  notOwnPanel,
+
+  /// 这份订阅没有带订阅标识（`mmwx-sub-key`）
+  noSubKey,
+}
+
+/// [target] 不为 null = 能同步；否则 [reason] 是原因。
+typedef LocalRulesAvailability = ({LocalRulesTarget? target, LocalRulesUnavailable? reason});
 
 /// 能不能同步到主控：要登录着、当前在用的是登录的这台主控的订阅、这份订阅拉的时候主控给了订阅键（`mmwx-sub-key`）。
 /// [profileUrl] / [profileName]：当前订阅档的地址与名字（没有档、内置直连档、本地文件档的地址为空）；
@@ -362,14 +429,14 @@ LocalRulesAvailability localRulesAvailability({
   required SubscriptionMeta? meta,
 }) {
   final login = PanelLogin.of(host, token);
-  if (login == null) return (target: null, reason: '登录主控后才能同步');
+  if (login == null) return (target: null, reason: LocalRulesUnavailable.notLoggedIn);
   final url = (profileUrl ?? '').trim();
-  if (url.isEmpty) return (target: null, reason: '当前没有在用的订阅');
+  if (url.isEmpty) return (target: null, reason: LocalRulesUnavailable.noSubscription);
   if (!isOwnPanelSubscription(url, login.base, realtimeBase: meta?.realtimeBase)) {
-    return (target: null, reason: '当前在用的不是登录的这台主控的订阅');
+    return (target: null, reason: LocalRulesUnavailable.notOwnPanel);
   }
   final subKey = meta?.key ?? '';
-  if (subKey.isEmpty) return (target: null, reason: '这份订阅没有带订阅标识：刷新一次订阅再试；仍然没有说明主控版本太旧');
+  if (subKey.isEmpty) return (target: null, reason: LocalRulesUnavailable.noSubKey);
   return (
     target: LocalRulesTarget(
       base: login.base,
@@ -382,49 +449,12 @@ LocalRulesAvailability localRulesAvailability({
   );
 }
 
-// ---- 同步页上的文字 ----
+// ---- 同步页 ----
 
 /// 确认按钮可不可点：有地方可写、且这次真的有改动
 bool localRulesCanSync(LocalRulesReply reply) => reply.canWrite && reply.counts.changes > 0;
 
-/// 「模板」那一行下面的说明：管理员、关联了模板；有几条因为模板里没有那个组没写进去的也说一句
-String localRulesTemplateNote(LocalRulesReply reply) {
-  if (reply.templateOnly) return '规则只写进这个模板：用它的订阅都会带上这些规则';
-  var text = '你是管理员，这份订阅关联了这个模板：用它的订阅都会带上这些规则';
-  if (reply.templateSkipped > 0) text += '（${reply.templateSkipped} 条指定的组模板里没有，不写进模板）';
-  return text;
-}
-
-String localRulesConfirmTitle(LocalRulesReply reply) {
-  if (!reply.canWrite) return '不能同步';
-  if (reply.counts.changes == 0) return '没有要同步的改动';
-  return '同步 ${reply.counts.add + reply.counts.update} 条到主控';
-}
-
-String localRulesDoneSummary(LocalRulesReply reply) {
-  final parts = [
-    '新增 ${reply.counts.add}',
-    '更新 ${reply.counts.update}',
-    if (reply.counts.remove > 0) '删除 ${reply.counts.remove}',
-    if (reply.counts.skip > 0) '跳过 ${reply.counts.skip}',
-  ];
-  var text = parts.join(' · ');
-  if (reply.templateOnly) {
-    text += ' · 写进了模板 ${reply.templateFilename}';
-  } else if (reply.templateWrite) {
-    text += ' · 同时写了模板 ${reply.templateFilename}';
-  }
-  return text;
-}
-
-/// 一条规则在主控那边的结果：规则行，或者为什么跳过
-({String text, bool ok}) localRulesOutcome(LocalRulesItem item) => switch (item.status) {
-  LocalRulesItemStatus.ok => (text: item.line ?? item.target ?? '', ok: true),
-  LocalRulesItemStatus.missingGroup => (text: '主控那份里没有「${item.group ?? ''}」，跳过', ok: false),
-  LocalRulesItemStatus.invalid => (text: item.reason == null ? '主控不接受这条规则，跳过' : '跳过：${item.reason}', ok: false),
-};
-
-/// 同步成功后记进日志的那一行
+/// 同步成功后记进日志的那一行（日志一律简体，不跟界面语言走）
 String localRulesSyncedLog(LocalRulesReply reply) =>
     '本地规则已同步到主控：新增 ${reply.counts.add}、更新 ${reply.counts.update}、删除 ${reply.counts.remove}、跳过 ${reply.counts.skip}'
     '${reply.templateWrite ? '（${reply.templateOnly ? '只写了' : '同时写了'}模板 ${reply.templateFilename}）' : ''}';

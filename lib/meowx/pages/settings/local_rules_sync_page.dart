@@ -6,9 +6,10 @@ import '../../state/custom_rules.dart';
 import '../../state/local_rules_sync.dart';
 import '../../theme/tokens.dart';
 import '../me/me_kit.dart';
+import 'local_rules_text.dart';
 
 /// 「同步到主控」（规格 MeowX 仓库 Design/local-rules.md §3）：先向主控预览（写到哪里、每条规则落成什么、新增 / 更新几条），
-/// 用户确认后才写入。只上传；写到哪里由主控按身份定。文字与 iOS / macOS 的同步页逐字一致。
+/// 用户确认后才写入。只上传；写到哪里由主控按身份定。文字与 iOS / macOS 的同步页逐字一致，走 [LocalRulesText]（简体 / 繁体 / 英文）。
 class LocalRulesSyncPage extends ConsumerStatefulWidget {
   const LocalRulesSyncPage({super.key, required this.rules});
 
@@ -51,14 +52,16 @@ class _LocalRulesSyncPageState extends ConsumerState<LocalRulesSyncPage> {
 
   @override
   Widget build(BuildContext context) {
+    final t = LocalRulesText.of(context);
     final view = ref.watch(localRulesSyncProvider);
     final reply = view.reply;
+    final failure = view.failure;
     return MeSubPage.list(
-      title: '同步到主控',
+      title: t.syncTitle,
       children: switch (view.phase) {
         LocalRulesPhase.idle || LocalRulesPhase.loading => [const _Loading()],
         LocalRulesPhase.failed => [
-          _Failed(message: view.error ?? '', onRetry: () => _controller.preview(widget.rules)),
+          _Failed(message: failure == null ? '' : t.failure(failure), onRetry: () => _controller.preview(widget.rules)),
         ],
         LocalRulesPhase.ready || LocalRulesPhase.syncing when reply != null => _preview(
           context,
@@ -79,44 +82,45 @@ class _LocalRulesSyncPageState extends ConsumerState<LocalRulesSyncPage> {
     required LocalRulesOnMissing onMissing,
   }) {
     final mm = context.mm;
+    final t = LocalRulesText.of(context);
     final localName = ref.watch(localRulesAvailabilityProvider.select((a) => a.target?.name ?? ''));
     final byId = {for (final r in widget.rules) customRuleId(r): r};
     return [
       MeSection(
-        title: '写到哪里',
+        title: t.destination,
         children: [
           _Destination(
             ok: reply.subscriptionOk,
             muted: reply.canWrite,
-            title: '当前订阅「${reply.subscriptionName.isEmpty ? localName : reply.subscriptionName}」',
+            title: t.currentSubscription(reply.subscriptionName.isEmpty ? localName : reply.subscriptionName),
             reason: reply.subscriptionReason,
           ),
           if (reply.templateWrite)
-            _Destination(ok: true, title: '模板 ${reply.templateFilename}', reason: localRulesTemplateNote(reply))
+            _Destination(ok: true, title: t.templateNamed(reply.templateFilename), reason: t.templateNote(reply))
           else if (reply.templateReason.isNotEmpty)
-            _Destination(ok: false, title: '模板', reason: reply.templateReason),
+            _Destination(ok: false, title: t.template, reason: reply.templateReason),
         ],
       ),
       // 几个数用紧凑行，免得一屏只看得到计数
       MeDense(
         child: MeSection(
-          title: '这次同步',
+          title: t.thisSync,
           children: [
-            MeRow(label: '新增', value: '${reply.counts.add}'),
-            MeRow(label: '更新去向', value: '${reply.counts.update}'),
-            MeRow(label: '已经一样', value: '${reply.counts.unchanged}'),
-            if (reply.counts.skip > 0) MeRow(label: '跳过', value: '${reply.counts.skip}'),
+            MeRow(label: t.countAdd, value: '${reply.counts.add}'),
+            MeRow(label: t.countUpdate, value: '${reply.counts.update}'),
+            MeRow(label: t.countUnchanged, value: '${reply.counts.unchanged}'),
+            if (reply.counts.skip > 0) MeRow(label: t.countSkip, value: '${reply.counts.skip}'),
           ],
         ),
       ),
-      MeCaption('同步后主控上这组规则共 ${reply.counts.remoteTotal} 条（别的设备传的保留）。'),
+      MeCaption(t.remoteTotal('${reply.counts.remoteTotal}')),
       if (reply.missingGroupCount > 0 || onMissing == LocalRulesOnMissing.main) ...[
         MeSection(
-          title: '指定的组主控那份里没有',
+          title: t.missingTitle,
           children: [
             for (final (value, label) in [
-              (LocalRulesOnMissing.skip, '跳过这些规则'),
-              (LocalRulesOnMissing.main, '改走主代理组（${reply.mainGroup ?? '—'}）'),
+              (LocalRulesOnMissing.skip, t.missingSkip),
+              (LocalRulesOnMissing.main, t.missingMain(reply.mainGroup ?? '—')),
             ])
               MeRow(
                 label: label,
@@ -128,10 +132,10 @@ class _LocalRulesSyncPageState extends ConsumerState<LocalRulesSyncPage> {
               ),
           ],
         ),
-        const MeCaption('主控不会替你新建代理组。'),
+        MeCaption(t.missingNote),
       ],
       MeSection(
-        title: '规则（${reply.rules.length}）',
+        title: t.rulesCount('${reply.rules.length}'),
         children: [
           for (final item in reply.rules) _ResultRow(item: item, rule: byId[item.id]),
         ],
@@ -148,7 +152,7 @@ class _LocalRulesSyncPageState extends ConsumerState<LocalRulesSyncPage> {
             ],
             Flexible(
               child: Text(
-                localRulesConfirmTitle(reply),
+                t.confirmTitle(reply),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: MeowFont.body, fontWeight: FontWeight.w700),
@@ -157,7 +161,7 @@ class _LocalRulesSyncPageState extends ConsumerState<LocalRulesSyncPage> {
           ],
         ),
       ),
-      const MeCaption('写入后主控会更新订阅，在线的客户端（包括这台）稍后自动换上新配置。本机的规则仍然保留。'),
+      MeCaption(t.writeNote),
     ];
   }
 }
@@ -175,7 +179,10 @@ class _Loading extends StatelessWidget {
             const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
             const SizedBox(width: 12),
             Expanded(
-              child: Text('正在向主控预览…', style: TextStyle(fontSize: MeowFont.subheadline, color: context.mm.t2)),
+              child: Text(
+                LocalRulesText.of(context).previewing,
+                style: TextStyle(fontSize: MeowFont.subheadline, color: context.mm.t2),
+              ),
             ),
           ],
         ),
@@ -196,7 +203,7 @@ class _Failed extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
         child: Text(message, style: TextStyle(fontSize: MeowFont.subheadline, color: context.mm.slow)),
       ),
-      MeRow(label: '重试', onTap: onRetry),
+      MeRow(label: LocalRulesText.of(context).retry, onTap: onRetry),
     ],
   );
 }
@@ -208,6 +215,7 @@ class _Done extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mm = context.mm;
+    final t = LocalRulesText.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -224,10 +232,10 @@ class _Done extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '已同步到主控',
+                          t.syncedTitle,
                           style: TextStyle(fontSize: MeowFont.body, fontWeight: FontWeight.w700, color: mm.t1),
                         ),
-                        Text(localRulesDoneSummary(reply), style: TextStyle(fontSize: MeowFont.caption, color: mm.t2)),
+                        Text(t.doneSummary(reply), style: TextStyle(fontSize: MeowFont.caption, color: mm.t2)),
                       ],
                     ),
                   ),
@@ -237,12 +245,12 @@ class _Done extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 12),
-        const MeCaption('主控会更新订阅，在线的客户端稍后自动换上新配置。'),
+        MeCaption(t.syncedNote),
         const SizedBox(height: 16),
         FilledButton(
           onPressed: () => Navigator.of(context).maybePop(),
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-          child: const Text('完成', style: TextStyle(fontSize: MeowFont.body, fontWeight: FontWeight.w700)),
+          child: Text(t.done, style: const TextStyle(fontSize: MeowFont.body, fontWeight: FontWeight.w700)),
         ),
       ],
     );
@@ -297,7 +305,7 @@ class _ResultRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mm = context.mm;
-    final result = localRulesOutcome(item);
+    final result = LocalRulesText.of(context).outcome(item);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
       child: Column(

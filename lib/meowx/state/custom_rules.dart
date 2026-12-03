@@ -9,8 +9,6 @@ import 'package:flutter/foundation.dart';
 
 import 'overrides.dart';
 
-const customRuleHostInvalidMessage = '域名或 IP 格式不合法（示例：example.com、https://www.example.com/path、1.2.3.4）';
-
 /// 规范化后的输入：[value] 是小写域名或 IP；[ip] = 是 IP；[suffixHint] = 用户写了 `+.` / `.` 前缀（想要含子域名）。
 typedef CustomRuleHost = ({String value, bool ip, bool suffixHint});
 
@@ -143,10 +141,10 @@ MeowCustomRule localRule({
 String customRuleId(MeowCustomRule rule) => '${rule.match.name}:${rule.value}';
 
 /// 同步状态的指纹：去向变了（动作或组）就不再算「已同步」。
-String customRuleSyncSignature(MeowCustomRule rule) => '${rule.action.name}|${_groupOf(rule) ?? ''}';
+String customRuleSyncSignature(MeowCustomRule rule) => '${rule.action.name}|${customRuleGroup(rule) ?? ''}';
 
 /// 这条规则指定的组（只认「代理」的；手改过配置给别的动作带了组的不算）。
-String? _groupOf(MeowCustomRule rule) {
+String? customRuleGroup(MeowCustomRule rule) {
   final g = rule.group;
   return rule.action == MeowRuleAction.proxy && g != null && g.isNotEmpty ? g : null;
 }
@@ -212,7 +210,7 @@ LocalRuleResolution resolveCustomRule(
     case MeowRuleAction.reject:
       return const LocalRuleTarget('REJECT');
     case MeowRuleAction.proxy:
-      final group = _groupOf(rule);
+      final group = customRuleGroup(rule);
       if (group != null) return groupExists(group) ? LocalRuleTarget(group) : LocalRuleMissingGroup(group);
       return mainGroup == null ? const LocalRuleNoProxyGroup() : LocalRuleTarget(mainGroup);
   }
@@ -243,21 +241,6 @@ String? customRuleLine(MeowCustomRule rule, String? mainGroup, {bool Function(St
 List<String> customRuleLines(List<MeowCustomRule> rules, String? mainGroup, {bool Function(String name)? groupExists}) => [
   for (final r in rules) ?customRuleLine(r, mainGroup, groupExists: groupExists),
 ];
-
-/// 一条规则在界面上怎么写：[text] 是去向（直连 / 代理（主代理组名）/ 组名 / 拒绝）；
-/// [inactiveReason] 是不生效的原因（指定的组不在当前订阅、没有代理组），null = 生效。
-typedef LocalRuleDisplay = ({String text, String? inactiveReason});
-
-/// [groups]：当前配置里的全部代理组名（含隐藏的，见 [proxyGroupNames]）。
-LocalRuleDisplay customRuleDisplay(MeowCustomRule rule, {required String? mainGroup, required Set<String> groups}) =>
-    switch (resolveCustomRule(rule, mainGroup: mainGroup, groupExists: groups.contains)) {
-      LocalRuleTarget(:final target) => (
-        text: rule.action != MeowRuleAction.proxy ? rule.action.label : (_groupOf(rule) == null ? '代理（$target）' : target),
-        inactiveReason: null,
-      ),
-      LocalRuleMissingGroup(:final group) => (text: group, inactiveReason: '「$group」不在当前订阅，暂不生效'),
-      LocalRuleNoProxyGroup() => (text: rule.action.label, inactiveReason: '当前订阅没有代理组，暂不生效'),
-    };
 
 /// 连接按哪个域名过规则（同 mihomo `Metadata.RuleHost()`）：嗅探到了域名就用它，否则用 host。
 /// TUN + redir-host 下 host 是按目标 IP 反查的 DNS 映射（同一 IP 上最近一次被查的域名，浏览器自己走 DoH 时更是对不上），

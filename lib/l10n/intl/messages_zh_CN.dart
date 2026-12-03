@@ -34,48 +34,101 @@ class MessageLookup extends MessageLookupByLibrary {
 
   static String m6(count) => "${count}";
 
-  static String m7(n) => "${n} 分钟前";
+  static String m7(n) => "已添加（${n}）";
 
-  static String m8(name) => "经中继服务器 ${name}";
+  static String m8(name) => "都已同步到「${name}」";
 
-  static String m9(name) => "经 ${name} 中继";
+  static String m9(n) => "同步 ${n} 条到主控";
 
-  static String m10(name) => "经 ${name} 中继（他人的）";
+  static String m10(name) => "当前订阅「${name}」";
 
-  static String m11(port) => "设备在路由器后面时，要在上级路由器上把 UDP ${port} 映射到这台设备";
+  static String m11(group) => "跟随主代理组（${group}）";
 
-  static String m12(n) => "另有 ${n} 个未识别的连接";
+  static String m12(group) => "「${group}」不在当前订阅，暂不生效";
 
-  static String m13(v) => "tailscale ${v}";
+  static String m13(n) => "最多 ${n} 条";
 
-  static String m14(name) => "${name} 报的";
+  static String m14(group) => "改走主代理组（${group}）";
 
-  static String m15(code) => "中继服务器区域 ${code}";
+  static String m15(group) => "${group}（不在当前订阅）";
 
-  static String m16(text) => "主控记录：${text}";
+  static String m16(mode) => "当前是${mode}模式，本地规则不生效（只在规则模式下生效）。";
 
-  static String m17(addr) => "对端地址 ${addr}";
+  static String m17(group) => "主控那份里没有「${group}」，跳过";
 
-  static String m18(addr) => "中继地址 ${addr}";
+  static String m18(reason) => "跳过：${reason}";
 
-  static String m19(count) => "${Intl.plural(count, other: '分钟')}";
+  static String m19(n, name) => "${n} 条未同步 · 写进「${name}」";
 
-  static String m20(count) => "${Intl.plural(count, other: '月')}";
+  static String m20(group) => "代理（${group}）";
 
-  static String m21(label) => "暂无${label}";
+  static String m21(status) => "主控拒绝了这次请求（${status}）";
 
-  static String m22(label) => "${label}必须为数字";
+  static String m22(n) => "同步后主控上这组规则共 ${n} 条（别的设备传的保留）。";
 
-  static String m23(label) => "${label} 必须在 1024 到 49151 之间，0 为关闭";
+  static String m23(value) => "「${value}」已经同步到主控，也从主控删掉吗？";
 
-  static String m24(statusCode) =>
+  static String m24(n) => "规则（${n}）";
+
+  static String m25(n) => "新增 ${n}";
+
+  static String m26(n) => "删除 ${n}";
+
+  static String m27(n) => "跳过 ${n}";
+
+  static String m28(name) => "同时写了模板 ${name}";
+
+  static String m29(name) => "写进了模板 ${name}";
+
+  static String m30(n) => "更新 ${n}";
+
+  static String m31(n) =>
+      "你是管理员，这份订阅关联了这个模板：用它的订阅都会带上这些规则（${n} 条指定的组模板里没有，不写进模板）";
+
+  static String m32(name) => "模板 ${name}";
+
+  static String m33(n) => "${n} 分钟前";
+
+  static String m34(name) => "经中继服务器 ${name}";
+
+  static String m35(name) => "经 ${name} 中继";
+
+  static String m36(name) => "经 ${name} 中继（他人的）";
+
+  static String m37(port) => "设备在路由器后面时，要在上级路由器上把 UDP ${port} 映射到这台设备";
+
+  static String m38(n) => "另有 ${n} 个未识别的连接";
+
+  static String m39(v) => "tailscale ${v}";
+
+  static String m40(name) => "${name} 报的";
+
+  static String m41(code) => "中继服务器区域 ${code}";
+
+  static String m42(text) => "主控记录：${text}";
+
+  static String m43(addr) => "对端地址 ${addr}";
+
+  static String m44(addr) => "中继地址 ${addr}";
+
+  static String m45(count) => "${Intl.plural(count, other: '分钟')}";
+
+  static String m46(count) => "${Intl.plural(count, other: '月')}";
+
+  static String m47(label) => "暂无${label}";
+
+  static String m48(label) => "${label}必须为数字";
+
+  static String m49(label) => "${label} 必须在 1024 到 49151 之间，0 为关闭";
+
+  static String m50(statusCode) =>
       "配置导入失败，请检查网络状况或尝试重置订阅链接( HTTP错误代码: ${statusCode} )";
 
-  static String m25(count) => "已选择 ${count} 项";
+  static String m51(count) => "已选择 ${count} 项";
 
-  static String m26(label) => "${label}必须为URL";
+  static String m52(label) => "${label}必须为URL";
 
-  static String m27(count) => "${Intl.plural(count, other: '年')}";
+  static String m53(count) => "${Intl.plural(count, other: '年')}";
 
   final messages = _notInlinedMessages(_notInlinedMessages);
   static Map<String, Function> _notInlinedMessages(_) => <String, Function>{
@@ -491,6 +544,159 @@ class MessageLookup extends MessageLookupByLibrary {
     "localBackupDesc": MessageLookupByLibrary.simpleMessage("备份数据到本地"),
     "localFile": MessageLookupByLibrary.simpleMessage("本地文件"),
     "localRecoveryDesc": MessageLookupByLibrary.simpleMessage("通过文件恢复数据"),
+    "localRulesAction": MessageLookupByLibrary.simpleMessage("动作"),
+    "localRulesActionDirect": MessageLookupByLibrary.simpleMessage("直连"),
+    "localRulesActionProxy": MessageLookupByLibrary.simpleMessage("代理"),
+    "localRulesActionReject": MessageLookupByLibrary.simpleMessage("拒绝"),
+    "localRulesAddRule": MessageLookupByLibrary.simpleMessage("添加规则"),
+    "localRulesAdded": m7,
+    "localRulesAllSynced": m8,
+    "localRulesCancel": MessageLookupByLibrary.simpleMessage("取消"),
+    "localRulesCantSync": MessageLookupByLibrary.simpleMessage("不能同步"),
+    "localRulesChooseGroup": MessageLookupByLibrary.simpleMessage("指定代理组"),
+    "localRulesConfirm": m9,
+    "localRulesCountAdd": MessageLookupByLibrary.simpleMessage("新增"),
+    "localRulesCountSkip": MessageLookupByLibrary.simpleMessage("跳过"),
+    "localRulesCountUnchanged": MessageLookupByLibrary.simpleMessage("已经一样"),
+    "localRulesCountUpdate": MessageLookupByLibrary.simpleMessage("更新去向"),
+    "localRulesCurrent": MessageLookupByLibrary.simpleMessage("当前规则"),
+    "localRulesCurrentSubscription": m10,
+    "localRulesDelete": MessageLookupByLibrary.simpleMessage("删除"),
+    "localRulesDeleteRule": MessageLookupByLibrary.simpleMessage("删除规则"),
+    "localRulesDestination": MessageLookupByLibrary.simpleMessage("写到哪里"),
+    "localRulesDomainNote": MessageLookupByLibrary.simpleMessage(
+      "只匹配这一个域名（DOMAIN）",
+    ),
+    "localRulesDone": MessageLookupByLibrary.simpleMessage("完成"),
+    "localRulesEditRule": MessageLookupByLibrary.simpleMessage("编辑规则"),
+    "localRulesEmpty": MessageLookupByLibrary.simpleMessage("尚未添加"),
+    "localRulesExpired": MessageLookupByLibrary.simpleMessage("登录已过期，重新登录后再试"),
+    "localRulesFollowMain": m11,
+    "localRulesGroupMissing": m12,
+    "localRulesGroupNote": MessageLookupByLibrary.simpleMessage(
+      "跟随主代理组：订阅里兜底规则指向的那个组，换订阅后自动跟着变。指定的组不在当前订阅里时这条规则暂不生效。",
+    ),
+    "localRulesInputHint": MessageLookupByLibrary.simpleMessage(
+      "域名或 IP，如 example.com",
+    ),
+    "localRulesInputIsIp": MessageLookupByLibrary.simpleMessage(
+      "输入的是 IP，按 IP 匹配",
+    ),
+    "localRulesInputNote": MessageLookupByLibrary.simpleMessage(
+      "可以直接粘贴网址，会去掉协议头、路径与端口。不支持通配符与网段。",
+    ),
+    "localRulesInvalidInput": MessageLookupByLibrary.simpleMessage(
+      "格式不对：填域名或单个 IP，如 example.com、1.2.3.4（不支持通配符与网段）",
+    ),
+    "localRulesLimit": m13,
+    "localRulesListNote": MessageLookupByLibrary.simpleMessage(
+      "只在规则模式下生效，排在订阅规则之前；从上往下匹配，新加的在最前。「代理」可以跟随订阅的主代理组，也可以指定一个代理组；指定的组不在当前订阅里时这条暂不生效。连接中即时生效，已建立的连接不受影响。也可以在「动态」里点开一条连接直接设置。",
+    ),
+    "localRulesMatchDomain": MessageLookupByLibrary.simpleMessage("仅此域名"),
+    "localRulesMatchIp": MessageLookupByLibrary.simpleMessage("IP"),
+    "localRulesMatchSuffix": MessageLookupByLibrary.simpleMessage("含子域名"),
+    "localRulesMatchType": MessageLookupByLibrary.simpleMessage("匹配方式"),
+    "localRulesMissingMain": m14,
+    "localRulesMissingNote": MessageLookupByLibrary.simpleMessage(
+      "主控不会替你新建代理组。",
+    ),
+    "localRulesMissingSkip": MessageLookupByLibrary.simpleMessage("跳过这些规则"),
+    "localRulesMissingTitle": MessageLookupByLibrary.simpleMessage(
+      "指定的组主控那份里没有",
+    ),
+    "localRulesModeDirect": MessageLookupByLibrary.simpleMessage("直连"),
+    "localRulesModeGlobal": MessageLookupByLibrary.simpleMessage("全局"),
+    "localRulesNeedLogin": MessageLookupByLibrary.simpleMessage("登录主控后才能同步"),
+    "localRulesNoGroup": MessageLookupByLibrary.simpleMessage("无代理组"),
+    "localRulesNoGroupInactive": MessageLookupByLibrary.simpleMessage(
+      "当前订阅没有代理组，暂不生效",
+    ),
+    "localRulesNoSubKey": MessageLookupByLibrary.simpleMessage(
+      "这份订阅没有带订阅标识：刷新一次订阅再试；仍然没有说明主控版本太旧",
+    ),
+    "localRulesNoSubscription": MessageLookupByLibrary.simpleMessage(
+      "当前没有在用的订阅",
+    ),
+    "localRulesNone": MessageLookupByLibrary.simpleMessage("还没有本地规则，按订阅规则分流"),
+    "localRulesNotInSubscription": m15,
+    "localRulesNotOwnPanel": MessageLookupByLibrary.simpleMessage(
+      "当前在用的不是登录的这台主控的订阅",
+    ),
+    "localRulesNotSynced": MessageLookupByLibrary.simpleMessage("未同步"),
+    "localRulesNothingToSync": MessageLookupByLibrary.simpleMessage("没有要同步的改动"),
+    "localRulesOk": MessageLookupByLibrary.simpleMessage("好"),
+    "localRulesOtherMode": m16,
+    "localRulesOutcomeMissing": m17,
+    "localRulesOutcomeRejected": MessageLookupByLibrary.simpleMessage(
+      "主控不接受这条规则，跳过",
+    ),
+    "localRulesOutcomeSkipped": m18,
+    "localRulesPending": m19,
+    "localRulesPreviewing": MessageLookupByLibrary.simpleMessage("正在向主控预览…"),
+    "localRulesProxyGroup": MessageLookupByLibrary.simpleMessage("代理组"),
+    "localRulesProxyVia": m20,
+    "localRulesRejected": m21,
+    "localRulesRemoteTotal": m22,
+    "localRulesRemoveLocalOnly": MessageLookupByLibrary.simpleMessage("只删本机"),
+    "localRulesRemoveRemoteConfirm": MessageLookupByLibrary.simpleMessage(
+      "从主控删掉",
+    ),
+    "localRulesRemoveRemoteFailed": MessageLookupByLibrary.simpleMessage(
+      "没能从主控删掉",
+    ),
+    "localRulesRemoveRemoteNote": MessageLookupByLibrary.simpleMessage(
+      "不删的话，订阅里仍会带着这条规则。",
+    ),
+    "localRulesRemoveRemoteTitle": m23,
+    "localRulesRetry": MessageLookupByLibrary.simpleMessage("重试"),
+    "localRulesRouteDomain": MessageLookupByLibrary.simpleMessage("这个域名走"),
+    "localRulesRouteIp": MessageLookupByLibrary.simpleMessage("这个 IP 走"),
+    "localRulesRuleModeNote": MessageLookupByLibrary.simpleMessage(
+      "只在规则模式下生效，优先于订阅规则；之后的新连接起生效。",
+    ),
+    "localRulesRulesCount": m24,
+    "localRulesSave": MessageLookupByLibrary.simpleMessage("保存"),
+    "localRulesSuffixNote": MessageLookupByLibrary.simpleMessage(
+      "example.com 与它的所有子域名（DOMAIN-SUFFIX）",
+    ),
+    "localRulesSumAdd": m25,
+    "localRulesSumRemove": m26,
+    "localRulesSumSkip": m27,
+    "localRulesSumTemplateAlso": m28,
+    "localRulesSumTemplateOnly": m29,
+    "localRulesSumUpdate": m30,
+    "localRulesSyncEntry": MessageLookupByLibrary.simpleMessage("同步到主控…"),
+    "localRulesSyncTitle": MessageLookupByLibrary.simpleMessage("同步到主控"),
+    "localRulesSynced": MessageLookupByLibrary.simpleMessage("已同步"),
+    "localRulesSyncedNote": MessageLookupByLibrary.simpleMessage(
+      "主控会更新订阅，在线的客户端稍后自动换上新配置。",
+    ),
+    "localRulesSyncedTitle": MessageLookupByLibrary.simpleMessage("已同步到主控"),
+    "localRulesTemplate": MessageLookupByLibrary.simpleMessage("模板"),
+    "localRulesTemplateAdminNote": MessageLookupByLibrary.simpleMessage(
+      "你是管理员，这份订阅关联了这个模板：用它的订阅都会带上这些规则",
+    ),
+    "localRulesTemplateAdminNoteSkipped": m31,
+    "localRulesTemplateNamed": m32,
+    "localRulesTemplateOnlyNote": MessageLookupByLibrary.simpleMessage(
+      "规则只写进这个模板：用它的订阅都会带上这些规则",
+    ),
+    "localRulesThisSync": MessageLookupByLibrary.simpleMessage("这次同步"),
+    "localRulesTitle": MessageLookupByLibrary.simpleMessage("本地规则"),
+    "localRulesUnavailableNow": MessageLookupByLibrary.simpleMessage(
+      "现在连不上主控的这份订阅",
+    ),
+    "localRulesUnparseable": MessageLookupByLibrary.simpleMessage("主控应答无法解析"),
+    "localRulesUnreachable": MessageLookupByLibrary.simpleMessage("连不上主控"),
+    "localRulesUnsupported": MessageLookupByLibrary.simpleMessage(
+      "这台主控还不支持同步本地规则，请先更新主控",
+    ),
+    "localRulesUploadNote": MessageLookupByLibrary.simpleMessage(
+      "只上传：把本机的规则写进当前订阅（管理员在订阅关联了模板时同时写进模板），按域名合并，别的设备传的保留。先预览、确认后才写入。",
+    ),
+    "localRulesWriteNote": MessageLookupByLibrary.simpleMessage(
+      "写入后主控会更新订阅，在线的客户端（包括这台）稍后自动换上新配置。本机的规则仍然保留。",
+    ),
     "locate": MessageLookupByLibrary.simpleMessage("定位"),
     "log": MessageLookupByLibrary.simpleMessage("日志"),
     "logLevel": MessageLookupByLibrary.simpleMessage("日志等级"),
@@ -544,7 +750,7 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "meshDeviceTraffic": MessageLookupByLibrary.simpleMessage("流量"),
     "meshJustNow": MessageLookupByLibrary.simpleMessage("刚刚"),
-    "meshMinutesAgo": m7,
+    "meshMinutesAgo": m33,
     "meshNoRecord": MessageLookupByLibrary.simpleMessage("没有记录"),
     "meshNone": MessageLookupByLibrary.simpleMessage("还没有"),
     "meshNotInEngine": MessageLookupByLibrary.simpleMessage("本机暂时没有到它的连接"),
@@ -552,11 +758,11 @@ class MessageLookup extends MessageLookupByLibrary {
     "meshOtherUser": MessageLookupByLibrary.simpleMessage("其他用户"),
     "meshPathDirect": MessageLookupByLibrary.simpleMessage("直连"),
     "meshPathIdle": MessageLookupByLibrary.simpleMessage("空闲"),
-    "meshPathViaDerp": m8,
+    "meshPathViaDerp": m34,
     "meshPathViaDerpPlain": MessageLookupByLibrary.simpleMessage("经中继服务器"),
     "meshPathViaDeviceRelay": MessageLookupByLibrary.simpleMessage("经设备中继"),
-    "meshPathViaRelay": m9,
-    "meshPathViaRelayOther": m10,
+    "meshPathViaRelay": m35,
+    "meshPathViaRelayOther": m36,
     "meshRelayAddEndpoint": MessageLookupByLibrary.simpleMessage("添加地址"),
     "meshRelayDdns": MessageLookupByLibrary.simpleMessage("DDNS 域名"),
     "meshRelayDdnsNote": MessageLookupByLibrary.simpleMessage(
@@ -594,7 +800,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "设备未响应，确认已安装新版 MeowX 并在线",
     ),
     "meshRelayPort": MessageLookupByLibrary.simpleMessage("UDP 端口"),
-    "meshRelayPortForward": m11,
+    "meshRelayPortForward": m37,
     "meshRelayPortNote": MessageLookupByLibrary.simpleMessage(
       "1024–65535，缺省 40000",
     ),
@@ -619,13 +825,13 @@ class MessageLookup extends MessageLookupByLibrary {
     "meshRelayStatus": MessageLookupByLibrary.simpleMessage("状态"),
     "meshRelaySwitch": MessageLookupByLibrary.simpleMessage("作为喵窝中继"),
     "meshRelayTag": MessageLookupByLibrary.simpleMessage("中继"),
-    "meshRelayUnmatched": m12,
-    "meshRelayVersion": m13,
+    "meshRelayUnmatched": m38,
+    "meshRelayVersion": m39,
     "meshReportedByBoth": MessageLookupByLibrary.simpleMessage("两端都报了"),
-    "meshReportedByOne": m14,
+    "meshReportedByOne": m40,
     "meshViaBadge": MessageLookupByLibrary.simpleMessage("经喵窝连接"),
     "meshViaConnectTo": MessageLookupByLibrary.simpleMessage("连到"),
-    "meshViaDerpRegion": m15,
+    "meshViaDerpRegion": m41,
     "meshViaFooter": MessageLookupByLibrary.simpleMessage(
       "白名单服务器节点走喵窝，不占服务器的 IP 白名单名额",
     ),
@@ -634,20 +840,20 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "meshViaNotInList": MessageLookupByLibrary.simpleMessage("喵窝设备列表里没有这台服务器"),
     "meshViaNotRunning": MessageLookupByLibrary.simpleMessage("喵窝没有连着"),
-    "meshViaPanelRecord": m16,
-    "meshViaPeerAddr": m17,
-    "meshViaRelayAddr": m18,
+    "meshViaPanelRecord": m42,
+    "meshViaPeerAddr": m43,
+    "meshViaRelayAddr": m44,
     "messageTest": MessageLookupByLibrary.simpleMessage("消息测试"),
     "messageTestTip": MessageLookupByLibrary.simpleMessage("这是一条消息。"),
     "min": MessageLookupByLibrary.simpleMessage("最小"),
     "minimize": MessageLookupByLibrary.simpleMessage("最小化"),
     "minimizeOnExit": MessageLookupByLibrary.simpleMessage("退出最小化"),
     "minimizeOnExitDesc": MessageLookupByLibrary.simpleMessage("修改系统默认退出事件"),
-    "minutes": m19,
+    "minutes": m45,
     "mixedPort": MessageLookupByLibrary.simpleMessage("混合端口"),
     "mode": MessageLookupByLibrary.simpleMessage("模式"),
     "monochromeScheme": MessageLookupByLibrary.simpleMessage("单色"),
-    "months": m20,
+    "months": m46,
     "more": MessageLookupByLibrary.simpleMessage("查看"),
     "moreIpInfo": MessageLookupByLibrary.simpleMessage("更多 IP 信息"),
     "name": MessageLookupByLibrary.simpleMessage("名称"),
@@ -718,8 +924,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "ntpStatus": MessageLookupByLibrary.simpleMessage("状态"),
     "ntpStatusDesc": MessageLookupByLibrary.simpleMessage("开启 NTP 时间服务"),
     "nullProfileDesc": MessageLookupByLibrary.simpleMessage("没有配置文件,请先添加配置文件"),
-    "nullTip": m21,
-    "numberTip": m22,
+    "nullTip": m47,
+    "numberTip": m48,
     "oneColumn": MessageLookupByLibrary.simpleMessage("一列"),
     "onlinePanel": MessageLookupByLibrary.simpleMessage("在线面板"),
     "onlyIcon": MessageLookupByLibrary.simpleMessage("仅图标"),
@@ -795,7 +1001,7 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "port": MessageLookupByLibrary.simpleMessage("端口"),
     "portConflictTip": MessageLookupByLibrary.simpleMessage("请输入不同的端口"),
-    "portTip": m23,
+    "portTip": m49,
     "powerSwitch": MessageLookupByLibrary.simpleMessage("启动开关"),
     "preferH3Desc": MessageLookupByLibrary.simpleMessage("优先使用 DoH 的 HTTP/3"),
     "pressKeyboard": MessageLookupByLibrary.simpleMessage("请按下按键"),
@@ -810,7 +1016,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "profileHasUpdate": MessageLookupByLibrary.simpleMessage(
       "配置文件已经修改，是否关闭自动更新？",
     ),
-    "profileImportFailed": m24,
+    "profileImportFailed": m50,
     "profileNameNullValidationDesc": MessageLookupByLibrary.simpleMessage(
       "请输入配置名称",
     ),
@@ -915,7 +1121,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "secretCopied": MessageLookupByLibrary.simpleMessage("密码已复制到剪贴板"),
     "selectAll": MessageLookupByLibrary.simpleMessage("全选"),
     "selected": MessageLookupByLibrary.simpleMessage("已选择"),
-    "selectedCountTitle": m25,
+    "selectedCountTitle": m51,
     "serviceReady": MessageLookupByLibrary.simpleMessage("服务已就绪"),
     "serviceRunning": MessageLookupByLibrary.simpleMessage("服务正在运行中"),
     "settings": MessageLookupByLibrary.simpleMessage("设置"),
@@ -1060,7 +1266,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "upload": MessageLookupByLibrary.simpleMessage("上传"),
     "url": MessageLookupByLibrary.simpleMessage("URL"),
     "urlDesc": MessageLookupByLibrary.simpleMessage("通过 URL 获取配置文件"),
-    "urlTip": m26,
+    "urlTip": m52,
     "useGlobalScriptOverride": MessageLookupByLibrary.simpleMessage("使用全局脚本覆写"),
     "useHosts": MessageLookupByLibrary.simpleMessage("使用Hosts"),
     "useSystemHosts": MessageLookupByLibrary.simpleMessage("使用系统 Hosts"),
@@ -1089,6 +1295,6 @@ class MessageLookup extends MessageLookupByLibrary {
     "whitelistMode": MessageLookupByLibrary.simpleMessage("白名单模式"),
     "writeToSystem": MessageLookupByLibrary.simpleMessage("写入系统"),
     "writeToSystemDesc": MessageLookupByLibrary.simpleMessage("需要管理员权限"),
-    "years": m27,
+    "years": m53,
   };
 }

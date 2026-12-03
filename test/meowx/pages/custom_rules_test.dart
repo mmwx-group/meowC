@@ -1,5 +1,6 @@
 import 'package:bett_box/common/common.dart';
 import 'package:bett_box/enum/enum.dart';
+import 'package:bett_box/l10n/l10n.dart';
 import 'package:bett_box/meowx/pages/connections/conn_rule_card.dart';
 import 'package:bett_box/meowx/pages/me/settings_rows.dart';
 import 'package:bett_box/meowx/pages/settings/custom_rules_page.dart';
@@ -15,7 +16,9 @@ import 'package:bett_box/state.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 
 // 本地规则（原「自定义规则」）的入口：动态页连接详情里的「这个域名走」、「我的 › 设置 › 本地规则」与它的「同步到主控」。
 // MeowX 设置换成不落盘的替身，主代理组与代理组直接给定；主控换成记请求、回固定应答的替身，同步状态存内存。
@@ -93,9 +96,10 @@ Future<void> _pump(
   Mode mode = Mode.rule,
   String? group = '节点选择',
   List<String> groups = const ['节点选择', 'AI'],
-  LocalRulesAvailability availability = (target: null, reason: '登录主控后才能同步'),
+  LocalRulesAvailability availability = (target: null, reason: LocalRulesUnavailable.notLoggedIn),
   LocalRulesSyncState synced = const LocalRulesSyncState(),
   _Panel? panel,
+  Locale? locale,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -126,6 +130,12 @@ Future<void> _pump(
         localRulesRpcProvider.overrideWithValue((panel ?? _Panel()).call),
       ],
       child: MaterialApp(
+        // 给了语言才挂多语言（挂了文案就走 arb）；不给 = 多语言没加载，文案用简体回落
+        locale: locale,
+        localizationsDelegates: locale == null
+            ? null
+            : const [AppLocalizations.delegate, GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate],
+        supportedLocales: locale == null ? const [Locale('en', 'US')] : AppLocalizations.delegate.supportedLocales,
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
           child: child!,
@@ -370,23 +380,37 @@ void main() {
     expect(find.text('登录主控后才能同步'), findsOneWidget);
 
     // 新增：不合法 → 提示、不保存
-    await tester.tap(find.byTooltip('添加'));
+    await tester.tap(find.byTooltip('添加规则'));
     await tester.pumpAndSettle();
     final dialog = find.byType(AlertDialog);
+    // 编辑框的文字逐字同 MeowX
+    expect(find.descendant(of: dialog, matching: find.text('添加规则')), findsOneWidget);
+    expect(find.text('域名或 IP，如 example.com'), findsOneWidget);
+    expect(find.text('可以直接粘贴网址，会去掉协议头、路径与端口。不支持通配符与网段。'), findsOneWidget);
+    expect(find.text('匹配方式'), findsOneWidget);
+    expect(find.text('example.com 与它的所有子域名（DOMAIN-SUFFIX）'), findsOneWidget);
+    expect(find.text('动作'), findsOneWidget);
     expect(find.descendant(of: dialog, matching: find.text('代理组')), findsNothing); // 动作不是代理时没有这一行
+    expect(find.text('删除规则'), findsNothing); // 新增时没有
+    // 还没输入：保存不可点
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, '保存')).onPressed, isNull);
     final field = find.descendant(of: dialog, matching: find.byType(TextField));
     await tester.enterText(field, '*.bad.example');
-    await tester.tap(find.widgetWithText(FilledButton, '添加'));
     await tester.pump();
-    expect(find.text(customRuleHostInvalidMessage), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    await tester.pump();
+    expect(find.text('格式不对：填域名或单个 IP，如 example.com、1.2.3.4（不支持通配符与网段）'), findsOneWidget);
 
     // 整条链接 → 域名；仅此域名 + 拒绝；新的放最前
     await tester.enterText(field, 'https://Ads.Example.com:8443/track?id=1');
     await tester.pump();
     await tester.tap(find.descendant(of: dialog, matching: find.text('仅此域名')));
+    await tester.pumpAndSettle();
+    expect(find.text('只匹配这一个域名（DOMAIN）'), findsOneWidget);
+    await tester.ensureVisible(find.descendant(of: dialog, matching: find.text('拒绝')));
     await tester.tap(find.descendant(of: dialog, matching: find.text('拒绝')));
     await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, '添加'));
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
     expect(_rules(tester, CustomRulesPage).first, const MeowCustomRule(value: 'ads.example.com', match: MeowRuleMatch.domain, action: MeowRuleAction.reject));
@@ -397,6 +421,8 @@ void main() {
     await tester.tap(find.text('example.org'));
     await tester.pumpAndSettle();
     expect(find.text('编辑规则'), findsOneWidget);
+    expect(find.text('删除规则'), findsOneWidget);
+    await tester.ensureVisible(find.descendant(of: dialog, matching: find.text('直连')));
     await tester.tap(find.descendant(of: dialog, matching: find.text('直连')));
     await tester.pump();
     await tester.tap(find.widgetWithText(FilledButton, '保存'));
@@ -409,6 +435,49 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
     expect(_rules(tester, CustomRulesPage).map((r) => r.value), ['example.org', '1.2.3.4']);
+
+    // 编辑框里的「删除规则」：输入的是 IP 时不给选匹配方式
+    await tester.tap(find.text('1.2.3.4'));
+    await tester.pumpAndSettle();
+    expect(find.text('输入的是 IP，按 IP 匹配'), findsOneWidget);
+    expect(find.descendant(of: dialog, matching: find.text('仅此域名')), findsNothing);
+    await tester.ensureVisible(find.text('删除规则'));
+    await tester.tap(find.text('删除规则'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(_rules(tester, CustomRulesPage).map((r) => r.value), ['example.org']);
+  });
+
+  testWidgets('编辑框：屏宽 400 以上（对话框宽度不再被钉死）、各种字号下打开都不抛版面例外；内容定宽', (tester) async {
+    // AlertDialog 按固有宽度排版，分段里的 LayoutBuilder 报不出固有宽度：以前 debug 下宽于 360 就抛
+    // 「LayoutBuilder does not support returning intrinsic dimensions」
+    for (final (size, scale) in const [(Size(400, 900), 1.0), (Size(412, 915), 1.4), (Size(840, 600), 1.0), (Size(1280, 800), 1.0)]) {
+      await _pump(
+        tester,
+        const CustomRulesPage(),
+        meow: const MeowSettings(customRules: [MeowCustomRule(value: 'openai.com', action: _p, group: 'AI')]),
+        size: size,
+        textScale: scale,
+      );
+      // 新增（直连）
+      await tester.tap(find.byTooltip('添加规则'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: '$size 新增');
+      expect(find.byType(AlertDialog), findsOneWidget);
+      // 宽屏上对话框不跟着屏幕变宽：内容 400 + 两侧内边距
+      final width = tester.getSize(find.descendant(of: find.byType(Dialog), matching: find.byType(Material)).first).width;
+      expect(width, lessThanOrEqualTo(customRuleEditorWidth + 48), reason: '$size');
+      expect(width, size.width >= 560 ? customRuleEditorWidth + 48 : size.width - 80, reason: '$size');
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      // 编辑（代理 + 指定组：多「代理组」一栏与「删除规则」）
+      await tester.tap(find.text('openai.com'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: '$size 编辑');
+      expect(find.descendant(of: find.byType(AlertDialog), matching: find.text('代理组')), findsOneWidget);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('设置：动作选「代理」时多一行「代理组」，可以跟随主代理组或指定一个组；改成别的动作组就清掉', (tester) async {
@@ -439,6 +508,7 @@ void main() {
     // 再编辑成拒绝：组不留
     await tester.tap(find.text('openai.com'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.descendant(of: dialog, matching: find.text('拒绝')));
     await tester.tap(find.descendant(of: dialog, matching: find.text('拒绝')));
     await tester.pump();
     expect(find.descendant(of: dialog, matching: find.text('代理组')), findsNothing);
@@ -464,7 +534,7 @@ void main() {
     expect(_rules(tester, CustomRulesPage).single.group, '日本专线');
   });
 
-  testWidgets('设置：订阅里没有代理组时「代理」不带组名、标暂不生效，编辑框提示代理规则不生效', (tester) async {
+  testWidgets('设置：订阅里没有代理组时「代理」不带组名、标暂不生效；编辑框里「代理组」只有跟随主代理组（—）', (tester) async {
     await _pump(
       tester,
       const CustomRulesPage(),
@@ -476,7 +546,134 @@ void main() {
     expect(find.text('当前订阅没有代理组，暂不生效'), findsOneWidget);
     await tester.tap(find.text('example.org'));
     await tester.pumpAndSettle();
-    expect(find.text('订阅里没有代理组：「代理」规则不生效，按订阅规则走'), findsOneWidget);
+    final dialog = find.byType(AlertDialog);
+    expect(find.descendant(of: dialog, matching: find.text('跟随主代理组（—）')), findsOneWidget);
+    await tester.ensureVisible(find.descendant(of: dialog, matching: find.text('跟随主代理组（—）')));
+    await tester.tap(find.descendant(of: dialog, matching: find.text('跟随主代理组（—）')));
+    await tester.pumpAndSettle();
+    expect(find.text('指定代理组'), findsNothing); // 没有可选的组：不画空的小标题
+  });
+
+  testWidgets('英文：三处页面的文字走 arb（照 MeowX 的英文）', (tester) async {
+    addTearDown(() => Intl.defaultLocale = null);
+    const en = Locale('en');
+    const rules = [
+      MeowCustomRule(value: 'openai.com', action: _p, group: 'AI'),
+      MeowCustomRule(value: 'abema.tv', action: _p, group: 'JP'),
+      MeowCustomRule(value: 'a.example', match: MeowRuleMatch.domain),
+    ];
+    await _pump(
+      tester,
+      const CustomRulesPage(),
+      meow: const MeowSettings(customRules: rules),
+      group: 'Proxy',
+      groups: const ['Proxy', 'AI'],
+      availability: (target: _target, reason: null),
+      textScale: 1,
+      locale: en,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Local Rules'), findsOneWidget);
+    expect(find.text('Sync to Panel…'), findsOneWidget);
+    expect(find.text('3 not synced · writes to “Pro 套餐”'), findsOneWidget);
+    expect(find.text('Added (3)'), findsOneWidget);
+    expect(find.text('Include Subdomains · Not synced', findRichText: true), findsNWidgets(2));
+    expect(find.text('This Domain Only · Not synced', findRichText: true), findsOneWidget);
+    expect(find.text('Direct'), findsOneWidget);
+    expect(find.text('“JP” isn’t in the current subscription. Inactive for now.'), findsOneWidget);
+    expect(find.textContaining('本地规则'), findsNothing);
+
+    // 编辑框
+    await tester.tap(find.text('openai.com'));
+    await tester.pumpAndSettle();
+    final dialog = find.byType(AlertDialog);
+    for (final text in ['Edit Rule', 'Match Type', 'Action', 'Proxy Groups', 'Delete Rule', 'Cancel', 'Save', 'Reject']) {
+      expect(find.descendant(of: dialog, matching: find.text(text)), findsOneWidget, reason: text);
+    }
+    expect(find.text('example.com and all its subdomains (DOMAIN-SUFFIX)'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    // 不能同步的原因
+    await _pump(
+      tester,
+      const CustomRulesPage(),
+      meow: const MeowSettings(customRules: rules),
+      availability: (target: null, reason: LocalRulesUnavailable.noSubscription),
+      locale: en,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Sync to Panel'), findsOneWidget);
+    expect(find.text('No subscription in use'), findsOneWidget);
+
+    // 连接详情
+    await _pump(
+      tester,
+      const ConnRuleCard(host: 'chat.openai.com', ip: ''),
+      meow: const MeowSettings(customRules: rules),
+      group: 'Proxy',
+      groups: const ['Proxy', 'AI'],
+      mode: Mode.direct,
+      textScale: 1,
+      locale: en,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Route This Domain'), findsOneWidget);
+    expect(find.text('Current Rule'), findsOneWidget);
+    expect(_current('DOMAIN-SUFFIX,openai.com → AI'), findsOneWidget);
+    expect(find.text('Currently in Direct mode. Local rules only apply in Rule mode.'), findsOneWidget);
+    await tester.tap(find.text('Proxy').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Follow main group (Proxy)'), findsOneWidget);
+    expect(find.text('Choose a Group'), findsOneWidget);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+
+    // 同步页
+    final panel = _Panel()
+      ..reply = (_, _) => (
+        status: 200,
+        body: {
+          'success': true,
+          'subscription': {'ok': true, 'name': 'Pro', 'reason': ''},
+          'template': {'write': true, 'filename': 'default.yaml', 'reason': ''},
+          'main_group': 'Proxy',
+          'rules': [
+            {'match': 'suffix', 'value': 'openai.com', 'status': 'ok', 'target': 'AI', 'line': 'DOMAIN-SUFFIX,openai.com,AI'},
+            {'match': 'suffix', 'value': 'abema.tv', 'status': 'missing_group', 'group': 'JP'},
+          ],
+          'counts': {'add': 1, 'update': 0, 'unchanged': 0, 'skip': 1, 'remove': 0, 'remote_total': 4},
+        },
+      );
+    await _pump(
+      tester,
+      LocalRulesSyncPage(rules: rules),
+      meow: const MeowSettings(customRules: rules),
+      availability: (target: _target, reason: null),
+      panel: panel,
+      // 测试字体每个字符一样宽（等于字号），英文的小标题比真机上宽得多：给宽一点
+      size: const Size(520, 1600),
+      textScale: 1,
+      locale: en,
+    );
+    await tester.pumpAndSettle();
+    for (final text in [
+      'Sync to Panel',
+      'Destination',
+      'Current subscription “Pro”',
+      'Template default.yaml',
+      'This Sync',
+      'Skipped',
+      'After syncing, the panel holds 4 rules in this set (rules from other devices are kept).',
+      'Groups Missing on the Panel',
+      'Skip These Rules',
+      'Use main group (Proxy)',
+      'Rules (2)',
+      '“JP” doesn’t exist on the panel. Skipped.',
+      'Sync 1 to Panel',
+    ]) {
+      expect(find.text(text), findsOneWidget, reason: text);
+    }
   });
 
   group('同步到主控', () {
@@ -528,7 +725,7 @@ void main() {
         tester,
         const CustomRulesPage(),
         meow: meow,
-        availability: (target: null, reason: '当前在用的不是登录的这台主控的订阅'),
+        availability: (target: null, reason: LocalRulesUnavailable.notOwnPanel),
         synced: all,
       );
       expect(find.text('当前在用的不是登录的这台主控的订阅'), findsOneWidget);
@@ -691,6 +888,23 @@ void main() {
       await tester.tap(find.byTooltip('删除').first);
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsNothing);
+
+      // 从编辑框里的「删除规则」删已同步的那条：同样问
+      panel.calls.clear();
+      await _pump(tester, const CustomRulesPage(), meow: meow, availability: (target: _target, reason: null), synced: syncedA, panel: panel);
+      await tester.tap(find.text('a.example'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('删除规则'));
+      await tester.tap(find.text('删除规则'));
+      await tester.pumpAndSettle();
+      expect(find.text('编辑规则'), findsNothing);
+      expect(find.text('「a.example」已经同步到主控，也从主控删掉吗？'), findsOneWidget);
+      expect(_rules(tester, CustomRulesPage).map((r) => r.value), ['openai.com', 'abema.tv']);
+      await tester.tap(find.text('从主控删掉'));
+      await tester.pumpAndSettle();
+      expect(panel.calls.single.$2['remove'], [
+        {'match': 'domain', 'value': 'a.example'},
+      ]);
 
       // 主控那边没删成：给提示
       panel.reply = (_, _) => (status: 500, body: {'success': false, 'error': '写入失败'});

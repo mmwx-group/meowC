@@ -361,3 +361,9 @@
   - `state/local_rules_sync.dart`：预览 → 确认 → 写入的状态机、只带 `remove` 的删除、同步状态存 SharedPreferences（`meowx.localRulesSync`，本机偏好）。订阅键取拉订阅时记下的 `mmwx-sub-key`（`subscriptionMetaStore`），「是不是登录的这台主控的订阅」用喵窝白名单那套认法（`isOwnPanelSubscription`）。
   - 界面：`pages/settings/custom_rules_page.dart`（本地规则页：同步行、去向 / 已同步 · 未同步、编辑框里「代理组」、删已同步的规则时问要不要也从主控删）、新文件 `pages/settings/local_rules_sync_page.dart`（同步到主控）、`pages/connections/conn_rule_card.dart`（「代理 ▾」点开组菜单，按钮下小字是实际走的组；「当前规则 X → 去向」）、`pages/me/settings_rows.dart`（入口改名）。文字与 iOS / macOS 逐字一致，不走 intl。
   - 测试 `test/meowx/panel/local_rules_test.dart`（对照 MeowX 的 `LocalRulesTests`，含主控真实应答原文）、`test/meowx/state/local_rules_sync_test.dart`、`test/meowx/pages/custom_rules_test.dart`。
+- 2026-12-02 追加（同一分支）：
+  - `arb/intl_zh_CN.arb`、`intl_zh_TC.arb`、`intl_en.arb` + `lib/l10n/`（`dart run intl_utils:generate` 重新生成；别的语言回落英文，生成器顺带给已有的带参数消息重新编号、内容不变）：加 `localRules*` 101 条——本地规则页、同步到主控页、连接详情「这个域名走」三处的全部文字。简体逐字等于 MeowX，英文照 MeowX 的 `Localizable.xcstrings`，繁体按简体对转。
+  - `lib/meowx/pages/settings/local_rules_text.dart`（新）：`LocalRulesText`，同喵窝设备中继的 `MeshRelayText`（走 arb，多语言没加载时用简体回落）。纯逻辑不再出给用户看的句子：`panel/local_rules.dart` 的不能同步原因是 `LocalRulesUnavailable`、出错是 `LocalRulesFailure`，去向 / 说明 / 小结都由 `LocalRulesText` 按值拼（不要 BuildContext 也能验）。日志里的那一行仍是简体。
+  - 编辑框（`showCustomRuleEditor`）：文字逐字同 MeowX 的 `CustomRuleEditor`（输入框提示与说明、「匹配方式」及其说明、「动作」、「代理组」、不合法的提示、取消 / 保存，没输入时保存不可点）；编辑时多一个「删除规则」（已同步的同样问要不要也从主控删）。`state/custom_rules.dart` 的 `customRuleHostInvalidMessage` 随之删掉。
+  - 编辑框内容定宽 400（`customRuleEditorWidth`）：AlertDialog 按固有宽度排版，而分段里的 LayoutBuilder 报不出固有宽度，debug 包在屏宽超过 360 时会抛「LayoutBuilder does not support returning intrinsic dimensions」（release 不抛）。窄屏上照旧是屏宽 − 80。
+  - 测试：`test/meowx/pages/local_rules_text_test.dart`（简体回落逐条等于 arb 的 zh_CN、三种语言都接上了、由值拼出来的句子），`custom_rules_test.dart` 加编辑框在 400 / 412 / 840 / 1280 宽下不抛例外、编辑框里删除、英文界面。

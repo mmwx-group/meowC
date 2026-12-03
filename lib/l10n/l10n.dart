@@ -6638,6 +6638,966 @@ class AppLocalizations {
       args: [],
     );
   }
+
+  /// `Local Rules`
+  String get localRulesTitle {
+    return Intl.message(
+      'Local Rules',
+      name: 'localRulesTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Direct`
+  String get localRulesActionDirect {
+    return Intl.message(
+      'Direct',
+      name: 'localRulesActionDirect',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Proxy`
+  String get localRulesActionProxy {
+    return Intl.message(
+      'Proxy',
+      name: 'localRulesActionProxy',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Reject`
+  String get localRulesActionReject {
+    return Intl.message(
+      'Reject',
+      name: 'localRulesActionReject',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `This Domain Only`
+  String get localRulesMatchDomain {
+    return Intl.message(
+      'This Domain Only',
+      name: 'localRulesMatchDomain',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Include Subdomains`
+  String get localRulesMatchSuffix {
+    return Intl.message(
+      'Include Subdomains',
+      name: 'localRulesMatchSuffix',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `IP`
+  String get localRulesMatchIp {
+    return Intl.message('IP', name: 'localRulesMatchIp', desc: '', args: []);
+  }
+
+  /// `Proxy ({group})`
+  String localRulesProxyVia(Object group) {
+    return Intl.message(
+      'Proxy ($group)',
+      name: 'localRulesProxyVia',
+      desc: '',
+      args: [group],
+    );
+  }
+
+  /// `“{group}” isn’t in the current subscription. Inactive for now.`
+  String localRulesGroupMissing(Object group) {
+    return Intl.message(
+      '“$group” isn’t in the current subscription. Inactive for now.',
+      name: 'localRulesGroupMissing',
+      desc: '',
+      args: [group],
+    );
+  }
+
+  /// `The current subscription has no proxy group. Inactive for now.`
+  String get localRulesNoGroupInactive {
+    return Intl.message(
+      'The current subscription has no proxy group. Inactive for now.',
+      name: 'localRulesNoGroupInactive',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Follow main group ({group})`
+  String localRulesFollowMain(Object group) {
+    return Intl.message(
+      'Follow main group ($group)',
+      name: 'localRulesFollowMain',
+      desc: '',
+      args: [group],
+    );
+  }
+
+  /// `Choose a Group`
+  String get localRulesChooseGroup {
+    return Intl.message(
+      'Choose a Group',
+      name: 'localRulesChooseGroup',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `{group} (not in current subscription)`
+  String localRulesNotInSubscription(Object group) {
+    return Intl.message(
+      '$group (not in current subscription)',
+      name: 'localRulesNotInSubscription',
+      desc: '',
+      args: [group],
+    );
+  }
+
+  /// `Delete`
+  String get localRulesDelete {
+    return Intl.message('Delete', name: 'localRulesDelete', desc: '', args: []);
+  }
+
+  /// `Cancel`
+  String get localRulesCancel {
+    return Intl.message('Cancel', name: 'localRulesCancel', desc: '', args: []);
+  }
+
+  /// `Save`
+  String get localRulesSave {
+    return Intl.message('Save', name: 'localRulesSave', desc: '', args: []);
+  }
+
+  /// `OK`
+  String get localRulesOk {
+    return Intl.message('OK', name: 'localRulesOk', desc: '', args: []);
+  }
+
+  /// `Route This IP`
+  String get localRulesRouteIp {
+    return Intl.message(
+      'Route This IP',
+      name: 'localRulesRouteIp',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Route This Domain`
+  String get localRulesRouteDomain {
+    return Intl.message(
+      'Route This Domain',
+      name: 'localRulesRouteDomain',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `No Proxy Group`
+  String get localRulesNoGroup {
+    return Intl.message(
+      'No Proxy Group',
+      name: 'localRulesNoGroup',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Current Rule`
+  String get localRulesCurrent {
+    return Intl.message(
+      'Current Rule',
+      name: 'localRulesCurrent',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Delete Rule`
+  String get localRulesDeleteRule {
+    return Intl.message(
+      'Delete Rule',
+      name: 'localRulesDeleteRule',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `No local rule yet. Routed by subscription rules.`
+  String get localRulesNone {
+    return Intl.message(
+      'No local rule yet. Routed by subscription rules.',
+      name: 'localRulesNone',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Global`
+  String get localRulesModeGlobal {
+    return Intl.message(
+      'Global',
+      name: 'localRulesModeGlobal',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Direct`
+  String get localRulesModeDirect {
+    return Intl.message(
+      'Direct',
+      name: 'localRulesModeDirect',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Currently in {mode} mode. Local rules only apply in Rule mode.`
+  String localRulesOtherMode(Object mode) {
+    return Intl.message(
+      'Currently in $mode mode. Local rules only apply in Rule mode.',
+      name: 'localRulesOtherMode',
+      desc: '',
+      args: [mode],
+    );
+  }
+
+  /// `Applies only in Rule mode and takes priority over subscription rules. Affects new connections from now on.`
+  String get localRulesRuleModeNote {
+    return Intl.message(
+      'Applies only in Rule mode and takes priority over subscription rules. Affects new connections from now on.',
+      name: 'localRulesRuleModeNote',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Up to {n} entries`
+  String localRulesLimit(Object n) {
+    return Intl.message(
+      'Up to $n entries',
+      name: 'localRulesLimit',
+      desc: '',
+      args: [n],
+    );
+  }
+
+  /// `Nothing added yet`
+  String get localRulesEmpty {
+    return Intl.message(
+      'Nothing added yet',
+      name: 'localRulesEmpty',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Added ({n})`
+  String localRulesAdded(Object n) {
+    return Intl.message(
+      'Added ($n)',
+      name: 'localRulesAdded',
+      desc: '',
+      args: [n],
+    );
+  }
+
+  /// `Only applies in Rule mode, ahead of subscription rules; matched top to bottom, newest first. Proxy can follow the subscription’s main group or use a group you pick; a rule whose group isn’t in the current subscription stays inactive. Takes effect immediately while connected; existing connections aren’t affected. You can also set a rule from a connection in Activity.`
+  String get localRulesListNote {
+    return Intl.message(
+      'Only applies in Rule mode, ahead of subscription rules; matched top to bottom, newest first. Proxy can follow the subscription’s main group or use a group you pick; a rule whose group isn’t in the current subscription stays inactive. Takes effect immediately while connected; existing connections aren’t affected. You can also set a rule from a connection in Activity.',
+      name: 'localRulesListNote',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Sync to Panel…`
+  String get localRulesSyncEntry {
+    return Intl.message(
+      'Sync to Panel…',
+      name: 'localRulesSyncEntry',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Sync to Panel`
+  String get localRulesSyncTitle {
+    return Intl.message(
+      'Sync to Panel',
+      name: 'localRulesSyncTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `All synced to “{name}”`
+  String localRulesAllSynced(Object name) {
+    return Intl.message(
+      'All synced to “$name”',
+      name: 'localRulesAllSynced',
+      desc: '',
+      args: [name],
+    );
+  }
+
+  /// `{n} not synced · writes to “{name}”`
+  String localRulesPending(Object n, Object name) {
+    return Intl.message(
+      '$n not synced · writes to “$name”',
+      name: 'localRulesPending',
+      desc: '',
+      args: [n, name],
+    );
+  }
+
+  /// `Upload only: writes this device’s rules into the current subscription (and its template when you’re an admin and one is linked). Merged by domain; rules from other devices are kept. You preview and confirm before anything is written.`
+  String get localRulesUploadNote {
+    return Intl.message(
+      'Upload only: writes this device’s rules into the current subscription (and its template when you’re an admin and one is linked). Merged by domain; rules from other devices are kept. You preview and confirm before anything is written.',
+      name: 'localRulesUploadNote',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Synced`
+  String get localRulesSynced {
+    return Intl.message('Synced', name: 'localRulesSynced', desc: '', args: []);
+  }
+
+  /// `Not synced`
+  String get localRulesNotSynced {
+    return Intl.message(
+      'Not synced',
+      name: 'localRulesNotSynced',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `“{value}” is synced to the panel. Remove it there too?`
+  String localRulesRemoveRemoteTitle(Object value) {
+    return Intl.message(
+      '“$value” is synced to the panel. Remove it there too?',
+      name: 'localRulesRemoveRemoteTitle',
+      desc: '',
+      args: [value],
+    );
+  }
+
+  /// `Otherwise the subscription keeps this rule.`
+  String get localRulesRemoveRemoteNote {
+    return Intl.message(
+      'Otherwise the subscription keeps this rule.',
+      name: 'localRulesRemoveRemoteNote',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Remove from Panel`
+  String get localRulesRemoveRemoteConfirm {
+    return Intl.message(
+      'Remove from Panel',
+      name: 'localRulesRemoveRemoteConfirm',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `This Device Only`
+  String get localRulesRemoveLocalOnly {
+    return Intl.message(
+      'This Device Only',
+      name: 'localRulesRemoveLocalOnly',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Couldn’t Remove from Panel`
+  String get localRulesRemoveRemoteFailed {
+    return Intl.message(
+      'Couldn’t Remove from Panel',
+      name: 'localRulesRemoveRemoteFailed',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Add Rule`
+  String get localRulesAddRule {
+    return Intl.message(
+      'Add Rule',
+      name: 'localRulesAddRule',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Edit Rule`
+  String get localRulesEditRule {
+    return Intl.message(
+      'Edit Rule',
+      name: 'localRulesEditRule',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Domain or IP, e.g. example.com`
+  String get localRulesInputHint {
+    return Intl.message(
+      'Domain or IP, e.g. example.com',
+      name: 'localRulesInputHint',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `You can paste a URL; the scheme, path, and port are removed. Wildcards and CIDR ranges aren't supported.`
+  String get localRulesInputNote {
+    return Intl.message(
+      'You can paste a URL; the scheme, path, and port are removed. Wildcards and CIDR ranges aren\'t supported.',
+      name: 'localRulesInputNote',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Match Type`
+  String get localRulesMatchType {
+    return Intl.message(
+      'Match Type',
+      name: 'localRulesMatchType',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `This is an IP, so it's matched by IP`
+  String get localRulesInputIsIp {
+    return Intl.message(
+      'This is an IP, so it\'s matched by IP',
+      name: 'localRulesInputIsIp',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `example.com and all its subdomains (DOMAIN-SUFFIX)`
+  String get localRulesSuffixNote {
+    return Intl.message(
+      'example.com and all its subdomains (DOMAIN-SUFFIX)',
+      name: 'localRulesSuffixNote',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Matches only this exact domain (DOMAIN)`
+  String get localRulesDomainNote {
+    return Intl.message(
+      'Matches only this exact domain (DOMAIN)',
+      name: 'localRulesDomainNote',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Action`
+  String get localRulesAction {
+    return Intl.message('Action', name: 'localRulesAction', desc: '', args: []);
+  }
+
+  /// `Proxy Groups`
+  String get localRulesProxyGroup {
+    return Intl.message(
+      'Proxy Groups',
+      name: 'localRulesProxyGroup',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Follow main group: the group the subscription’s final MATCH rule points to; it follows along when you switch subscriptions. A rule whose group isn’t in the current subscription stays inactive.`
+  String get localRulesGroupNote {
+    return Intl.message(
+      'Follow main group: the group the subscription’s final MATCH rule points to; it follows along when you switch subscriptions. A rule whose group isn’t in the current subscription stays inactive.',
+      name: 'localRulesGroupNote',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Invalid format: enter a domain or a single IP, e.g. example.com or 1.2.3.4 (wildcards and CIDR ranges aren't supported)`
+  String get localRulesInvalidInput {
+    return Intl.message(
+      'Invalid format: enter a domain or a single IP, e.g. example.com or 1.2.3.4 (wildcards and CIDR ranges aren\'t supported)',
+      name: 'localRulesInvalidInput',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Sign in to the panel to sync`
+  String get localRulesNeedLogin {
+    return Intl.message(
+      'Sign in to the panel to sync',
+      name: 'localRulesNeedLogin',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `No subscription in use`
+  String get localRulesNoSubscription {
+    return Intl.message(
+      'No subscription in use',
+      name: 'localRulesNoSubscription',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `The subscription in use doesn’t belong to the panel you’re signed in to`
+  String get localRulesNotOwnPanel {
+    return Intl.message(
+      'The subscription in use doesn’t belong to the panel you’re signed in to',
+      name: 'localRulesNotOwnPanel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `This subscription has no subscription ID. Refresh it and try again; if it’s still missing, the panel is too old.`
+  String get localRulesNoSubKey {
+    return Intl.message(
+      'This subscription has no subscription ID. Refresh it and try again; if it’s still missing, the panel is too old.',
+      name: 'localRulesNoSubKey',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Can’t reach this subscription on the panel right now`
+  String get localRulesUnavailableNow {
+    return Intl.message(
+      'Can’t reach this subscription on the panel right now',
+      name: 'localRulesUnavailableNow',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Can't reach the Panel`
+  String get localRulesUnreachable {
+    return Intl.message(
+      'Can\'t reach the Panel',
+      name: 'localRulesUnreachable',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `This panel doesn’t support syncing local rules yet. Update the panel first.`
+  String get localRulesUnsupported {
+    return Intl.message(
+      'This panel doesn’t support syncing local rules yet. Update the panel first.',
+      name: 'localRulesUnsupported',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Session expired. Sign in again and retry.`
+  String get localRulesExpired {
+    return Intl.message(
+      'Session expired. Sign in again and retry.',
+      name: 'localRulesExpired',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Can't parse the Panel's response`
+  String get localRulesUnparseable {
+    return Intl.message(
+      'Can\'t parse the Panel\'s response',
+      name: 'localRulesUnparseable',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `The panel rejected the request ({status})`
+  String localRulesRejected(Object status) {
+    return Intl.message(
+      'The panel rejected the request ($status)',
+      name: 'localRulesRejected',
+      desc: '',
+      args: [status],
+    );
+  }
+
+  /// `Previewing with the panel…`
+  String get localRulesPreviewing {
+    return Intl.message(
+      'Previewing with the panel…',
+      name: 'localRulesPreviewing',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Retry`
+  String get localRulesRetry {
+    return Intl.message('Retry', name: 'localRulesRetry', desc: '', args: []);
+  }
+
+  /// `Done`
+  String get localRulesDone {
+    return Intl.message('Done', name: 'localRulesDone', desc: '', args: []);
+  }
+
+  /// `Destination`
+  String get localRulesDestination {
+    return Intl.message(
+      'Destination',
+      name: 'localRulesDestination',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Current subscription “{name}”`
+  String localRulesCurrentSubscription(Object name) {
+    return Intl.message(
+      'Current subscription “$name”',
+      name: 'localRulesCurrentSubscription',
+      desc: '',
+      args: [name],
+    );
+  }
+
+  /// `Template {name}`
+  String localRulesTemplateNamed(Object name) {
+    return Intl.message(
+      'Template $name',
+      name: 'localRulesTemplateNamed',
+      desc: '',
+      args: [name],
+    );
+  }
+
+  /// `Template`
+  String get localRulesTemplate {
+    return Intl.message(
+      'Template',
+      name: 'localRulesTemplate',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `This Sync`
+  String get localRulesThisSync {
+    return Intl.message(
+      'This Sync',
+      name: 'localRulesThisSync',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `New`
+  String get localRulesCountAdd {
+    return Intl.message('New', name: 'localRulesCountAdd', desc: '', args: []);
+  }
+
+  /// `Updated`
+  String get localRulesCountUpdate {
+    return Intl.message(
+      'Updated',
+      name: 'localRulesCountUpdate',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Unchanged`
+  String get localRulesCountUnchanged {
+    return Intl.message(
+      'Unchanged',
+      name: 'localRulesCountUnchanged',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Skipped`
+  String get localRulesCountSkip {
+    return Intl.message(
+      'Skipped',
+      name: 'localRulesCountSkip',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `After syncing, the panel holds {n} rules in this set (rules from other devices are kept).`
+  String localRulesRemoteTotal(Object n) {
+    return Intl.message(
+      'After syncing, the panel holds $n rules in this set (rules from other devices are kept).',
+      name: 'localRulesRemoteTotal',
+      desc: '',
+      args: [n],
+    );
+  }
+
+  /// `Groups Missing on the Panel`
+  String get localRulesMissingTitle {
+    return Intl.message(
+      'Groups Missing on the Panel',
+      name: 'localRulesMissingTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Skip These Rules`
+  String get localRulesMissingSkip {
+    return Intl.message(
+      'Skip These Rules',
+      name: 'localRulesMissingSkip',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Use main group ({group})`
+  String localRulesMissingMain(Object group) {
+    return Intl.message(
+      'Use main group ($group)',
+      name: 'localRulesMissingMain',
+      desc: '',
+      args: [group],
+    );
+  }
+
+  /// `The panel won’t create proxy groups for you.`
+  String get localRulesMissingNote {
+    return Intl.message(
+      'The panel won’t create proxy groups for you.',
+      name: 'localRulesMissingNote',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Rules ({n})`
+  String localRulesRulesCount(Object n) {
+    return Intl.message(
+      'Rules ($n)',
+      name: 'localRulesRulesCount',
+      desc: '',
+      args: [n],
+    );
+  }
+
+  /// `After writing, the panel updates the subscription and online clients (this one included) pick up the new config shortly. Rules on this device are kept.`
+  String get localRulesWriteNote {
+    return Intl.message(
+      'After writing, the panel updates the subscription and online clients (this one included) pick up the new config shortly. Rules on this device are kept.',
+      name: 'localRulesWriteNote',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Synced to Panel`
+  String get localRulesSyncedTitle {
+    return Intl.message(
+      'Synced to Panel',
+      name: 'localRulesSyncedTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `The panel will update the subscription; online clients pick up the new config shortly.`
+  String get localRulesSyncedNote {
+    return Intl.message(
+      'The panel will update the subscription; online clients pick up the new config shortly.',
+      name: 'localRulesSyncedNote',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Rules go into this template only: every subscription using it gets them`
+  String get localRulesTemplateOnlyNote {
+    return Intl.message(
+      'Rules go into this template only: every subscription using it gets them',
+      name: 'localRulesTemplateOnlyNote',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `You’re an admin and this subscription is linked to this template: every subscription using it gets these rules.`
+  String get localRulesTemplateAdminNote {
+    return Intl.message(
+      'You’re an admin and this subscription is linked to this template: every subscription using it gets these rules.',
+      name: 'localRulesTemplateAdminNote',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `You’re an admin and this subscription is linked to this template: every subscription using it gets these rules. ({n} not written to the template: their groups aren’t in it)`
+  String localRulesTemplateAdminNoteSkipped(Object n) {
+    return Intl.message(
+      'You’re an admin and this subscription is linked to this template: every subscription using it gets these rules. ($n not written to the template: their groups aren’t in it)',
+      name: 'localRulesTemplateAdminNoteSkipped',
+      desc: '',
+      args: [n],
+    );
+  }
+
+  /// `Can’t Sync`
+  String get localRulesCantSync {
+    return Intl.message(
+      'Can’t Sync',
+      name: 'localRulesCantSync',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Nothing to Sync`
+  String get localRulesNothingToSync {
+    return Intl.message(
+      'Nothing to Sync',
+      name: 'localRulesNothingToSync',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Sync {n} to Panel`
+  String localRulesConfirm(Object n) {
+    return Intl.message(
+      'Sync $n to Panel',
+      name: 'localRulesConfirm',
+      desc: '',
+      args: [n],
+    );
+  }
+
+  /// `{n} new`
+  String localRulesSumAdd(Object n) {
+    return Intl.message(
+      '$n new',
+      name: 'localRulesSumAdd',
+      desc: '',
+      args: [n],
+    );
+  }
+
+  /// `{n} updated`
+  String localRulesSumUpdate(Object n) {
+    return Intl.message(
+      '$n updated',
+      name: 'localRulesSumUpdate',
+      desc: '',
+      args: [n],
+    );
+  }
+
+  /// `{n} removed`
+  String localRulesSumRemove(Object n) {
+    return Intl.message(
+      '$n removed',
+      name: 'localRulesSumRemove',
+      desc: '',
+      args: [n],
+    );
+  }
+
+  /// `{n} skipped`
+  String localRulesSumSkip(Object n) {
+    return Intl.message(
+      '$n skipped',
+      name: 'localRulesSumSkip',
+      desc: '',
+      args: [n],
+    );
+  }
+
+  /// `written to template {name}`
+  String localRulesSumTemplateOnly(Object name) {
+    return Intl.message(
+      'written to template $name',
+      name: 'localRulesSumTemplateOnly',
+      desc: '',
+      args: [name],
+    );
+  }
+
+  /// `also wrote template {name}`
+  String localRulesSumTemplateAlso(Object name) {
+    return Intl.message(
+      'also wrote template $name',
+      name: 'localRulesSumTemplateAlso',
+      desc: '',
+      args: [name],
+    );
+  }
+
+  /// `“{group}” doesn’t exist on the panel. Skipped.`
+  String localRulesOutcomeMissing(Object group) {
+    return Intl.message(
+      '“$group” doesn’t exist on the panel. Skipped.',
+      name: 'localRulesOutcomeMissing',
+      desc: '',
+      args: [group],
+    );
+  }
+
+  /// `Skipped: {reason}`
+  String localRulesOutcomeSkipped(Object reason) {
+    return Intl.message(
+      'Skipped: $reason',
+      name: 'localRulesOutcomeSkipped',
+      desc: '',
+      args: [reason],
+    );
+  }
+
+  /// `Rejected by the panel. Skipped.`
+  String get localRulesOutcomeRejected {
+    return Intl.message(
+      'Rejected by the panel. Skipped.',
+      name: 'localRulesOutcomeRejected',
+      desc: '',
+      args: [],
+    );
+  }
 }
 
 class AppLocalizationDelegate extends LocalizationsDelegate<AppLocalizations> {

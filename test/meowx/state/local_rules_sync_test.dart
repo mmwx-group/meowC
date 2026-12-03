@@ -135,21 +135,28 @@ void main() {
     expect(c.read(localRulesSyncProvider).phase, LocalRulesPhase.idle);
   });
 
-  test('出错：连不上、主控太旧、登录过期、主控拒绝各有各的说法；换「没有的组」的处理方式会重新预览', () async {
+  test('出错：连不上、主控太旧、登录过期、主控拒绝各是各的种类；换「没有的组」的处理方式会重新预览', () async {
     final c = container();
     final sync = c.read(localRulesSyncProvider.notifier);
-    Future<String?> failure(FutureOr<_Reply> Function() reply) async {
+    Future<LocalRulesFailure?> failure(FutureOr<_Reply> Function() reply) async {
       answer = (_, _) => reply();
       await sync.preview(rules);
       expect(c.read(localRulesSyncProvider).phase, LocalRulesPhase.failed);
-      return c.read(localRulesSyncProvider).error;
+      return c.read(localRulesSyncProvider).failure;
     }
 
-    expect(await failure(() => throw const PanelException('无法连接主控：超时')), '无法连接主控：超时');
-    expect(await failure(() => throw StateError('x')), '连不上主控');
-    expect(await failure(() => (status: 404, body: null)), '这台主控还不支持同步本地规则，请先更新主控');
-    expect(await failure(() => (status: 401, body: {'error': 'unauthorized'})), '登录已过期，重新登录后再试');
-    expect(await failure(() => (status: 200, body: {'success': false, 'error': '请求里的规则太多'})), '请求里的规则太多');
+    // 主控客户端抛的错自带说明，原样给用户看
+    expect(
+      await failure(() => throw const PanelException('无法连接主控：超时')),
+      const LocalRulesFailure(LocalRulesFailureKind.message, message: '无法连接主控：超时'),
+    );
+    expect(await failure(() => throw StateError('x')), const LocalRulesFailure(LocalRulesFailureKind.unreachable));
+    expect(await failure(() => (status: 404, body: null)), const LocalRulesFailure(LocalRulesFailureKind.unsupported));
+    expect(await failure(() => (status: 401, body: {'error': 'unauthorized'})), const LocalRulesFailure(LocalRulesFailureKind.expired));
+    expect(
+      await failure(() => (status: 200, body: {'success': false, 'error': '请求里的规则太多'})),
+      const LocalRulesFailure(LocalRulesFailureKind.message, message: '请求里的规则太多'),
+    );
 
     answer = (_, _) => (status: 200, body: ok);
     calls.clear();
@@ -162,7 +169,7 @@ void main() {
     expect(c.read(localRulesSyncProvider).onMissing, LocalRulesOnMissing.skip);
   });
 
-  test('从主控删一条：只带 remove 的同步；现在不能同步时直接说原因；本机删掉的规则不再记同步状态', () async {
+  test('从主控删一条：只带 remove 的同步；现在不能同步时直接给原因；本机删掉的规则不再记同步状态', () async {
     final saved = const LocalRulesSyncState().marking(synced: [customRuleId(rules[1])], rules: rules, scope: _target.scope);
     final c = container(saved: _MemoryStorage(saved));
     await pumpEventQueue();
@@ -178,7 +185,7 @@ void main() {
       'on_missing': 'skip',
     });
     answer = (_, _) => (status: 500, body: {'success': false, 'error': '写入失败'});
-    expect(await sync.removeRemote(rules[1]), '写入失败');
+    expect(await sync.removeRemote(rules[1]), const LocalRulesFailure(LocalRulesFailureKind.message, message: '写入失败'));
 
     sync.forget(customRuleId(rules[1]));
     expect(c.read(localRulesSyncProvider).state.entries, isEmpty);
@@ -186,8 +193,11 @@ void main() {
     sync.forget('domain:none');
     expect(storage.writes, 1);
 
-    final offline = container(availability: (target: null, reason: '登录主控后才能同步'));
-    expect(await offline.read(localRulesSyncProvider.notifier).removeRemote(rules[1]), '现在连不上主控的这份订阅');
+    final offline = container(availability: (target: null, reason: LocalRulesUnavailable.notLoggedIn));
+    expect(
+      await offline.read(localRulesSyncProvider.notifier).removeRemote(rules[1]),
+      const LocalRulesFailure(LocalRulesFailureKind.unavailable),
+    );
     await offline.read(localRulesSyncProvider.notifier).preview(rules);
     expect(calls, isEmpty);
   });

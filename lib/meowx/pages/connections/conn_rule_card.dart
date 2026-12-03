@@ -4,7 +4,6 @@ import 'package:bett_box/providers/providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../state/connection.dart';
 import '../../state/custom_rules.dart';
 import '../../state/meow_settings.dart';
 import '../../state/overrides.dart';
@@ -14,6 +13,7 @@ import '../../theme/morph_menu.dart';
 import '../../theme/tokens.dart';
 import '../../theme/widgets.dart';
 import '../settings/custom_rules_page.dart';
+import '../settings/local_rules_text.dart';
 
 /// 连接详情里的「这个域名走：直连 / 代理 ▾ / 拒绝」：一点就加一条本地规则（同「我的 › 设置 › 本地规则」），
 /// 放到列表最前，前面有更宽的规则也压得住。「代理」点开是代理组菜单：跟随主代理组，或指定一个组（已是代理时再点 = 改组），
@@ -36,8 +36,8 @@ class _ConnRuleCardState extends ConsumerState<ConnRuleCard> {
 
   late var _match = _initialMatch();
 
-  /// 满 1000 条时点了新增的提示（显示在说明那一行）
-  String? _error;
+  /// 满 1000 条时点了新增：说明那一行换成「最多 1000 条」
+  bool _limitHit = false;
 
   /// 生效的规则正是本域名的「仅此域名」那条就停在那一档，否则默认含子域名
   MeowRuleMatch _initialMatch() {
@@ -54,6 +54,7 @@ class _ConnRuleCardState extends ConsumerState<ConnRuleCard> {
     final t = _target;
     if (t == null) return const SizedBox.shrink();
     final mm = context.mm;
+    final text = LocalRulesText.of(context);
     final rules = ref.watch(meowSettingProvider.select((s) => s.customRules));
     final group = ref.watch(mainProxyGroupProvider);
     final groups = ref.watch(proxyGroupsProvider);
@@ -71,10 +72,10 @@ class _ConnRuleCardState extends ConsumerState<ConnRuleCard> {
 
     void apply(MeowRuleAction action, [String? toGroup]) {
       if (exact == null && rules.length >= overridesLimit) {
-        setState(() => _error = overridesLimitMessage);
+        setState(() => _limitHit = true);
         return;
       }
-      if (_error != null) setState(() => _error = null);
+      if (_limitHit) setState(() => _limitHit = false);
       updateCustomRules(
         ref,
         (list) => promoteCustomRule(list, localRule(value: t.value, match: match, action: action, group: toGroup)),
@@ -88,7 +89,7 @@ class _ConnRuleCardState extends ConsumerState<ConnRuleCard> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            t.ip ? '这个 IP 走' : '这个域名走',
+            t.ip ? text.routeIp : text.routeDomain,
             style: TextStyle(fontSize: MeowFont.footnote, fontWeight: FontWeight.w700, color: context.cs.primary),
           ),
           const SizedBox(height: 2),
@@ -103,7 +104,7 @@ class _ConnRuleCardState extends ConsumerState<ConnRuleCard> {
             MeowSegment<MeowRuleMatch>(
               height: 40,
               onCard: true,
-              items: [for (final m in const [MeowRuleMatch.domain, MeowRuleMatch.suffix]) (m, m.label)],
+              items: [for (final m in const [MeowRuleMatch.domain, MeowRuleMatch.suffix]) (m, text.match(m))],
               value: _match,
               onChanged: (v) => setState(() => _match = v),
             ),
@@ -122,14 +123,15 @@ class _ConnRuleCardState extends ConsumerState<ConnRuleCard> {
                         ? MeowMenuButton<String>(
                             onSelected: (g) => apply(a, g),
                             entries: () => proxyGroupMenuEntries(
+                              text,
                               mainGroup: group,
                               groups: groups.selectable,
                               chosen: chosen,
                               checked: on(a),
                             ),
                             builder: (_, open) => _ActionButton(
-                              label: a.label,
-                              subtitle: chosen ?? group ?? '无代理组',
+                              label: text.action(a),
+                              subtitle: chosen ?? group ?? text.noGroup,
                               menu: true,
                               color: actionColor(mm, a),
                               selected: on(a),
@@ -137,8 +139,8 @@ class _ConnRuleCardState extends ConsumerState<ConnRuleCard> {
                             ),
                           )
                         : _ActionButton(
-                            label: a.label,
-                            subtitle: a == MeowRuleAction.proxy ? (group ?? '无代理组') : null,
+                            label: text.action(a),
+                            subtitle: a == MeowRuleAction.proxy ? (group ?? text.noGroup) : null,
                             color: actionColor(mm, a),
                             selected: on(a),
                             onTap: () => apply(a),
@@ -152,21 +154,19 @@ class _ConnRuleCardState extends ConsumerState<ConnRuleCard> {
           if (current != null)
             _CurrentRule(
               rule: current,
-              shown: customRuleDisplay(current, mainGroup: group, groups: groups.all),
+              shown: text.display(current, mainGroup: group, groups: groups.all),
               onDelete: () {
-                if (_error != null) setState(() => _error = null);
+                if (_limitHit) setState(() => _limitHit = false);
                 removeCustomRule(context, ref, current);
               },
             )
           else
-            Text('还没有本地规则，按订阅规则分流', style: TextStyle(fontSize: MeowFont.caption, color: mm.t2)),
+            Text(text.none, style: TextStyle(fontSize: MeowFont.caption, color: mm.t2)),
           const SizedBox(height: 6),
           Text(
-            _error ??
-                (mode == Mode.rule
-                    ? '只在规则模式下生效，优先于订阅规则；之后的新连接起生效。'
-                    : '当前是${modeLabel(mode)}模式，本地规则不生效（只在规则模式下生效）。'),
-            style: TextStyle(fontSize: MeowFont.caption, color: _error != null || mode != Mode.rule ? mm.slow : mm.t2),
+            // 全局 / 直连模式下内核根本不看本地规则：直说，免得以为点了没反应
+            _limitHit ? text.limit('$overridesLimit') : (text.otherModeOf(mode) ?? text.ruleModeNote),
+            style: TextStyle(fontSize: MeowFont.caption, color: _limitHit || mode != Mode.rule ? mm.slow : mm.t2),
           ),
         ],
       ),
@@ -184,6 +184,7 @@ class _CurrentRule extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mm = context.mm;
+    final t = LocalRulesText.of(context);
     final active = shown.inactiveReason == null;
     return Row(
       children: [
@@ -191,7 +192,7 @@ class _CurrentRule extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('当前规则', style: TextStyle(fontSize: MeowFont.caption2, color: mm.t2)),
+              Text(t.current, style: TextStyle(fontSize: MeowFont.caption2, color: mm.t2)),
               Text.rich(
                 TextSpan(
                   children: [
@@ -214,7 +215,7 @@ class _CurrentRule extends StatelessWidget {
           ),
         ),
         IconButton(
-          tooltip: '删除规则',
+          tooltip: t.deleteRule,
           visualDensity: VisualDensity.compact,
           icon: Icon(Icons.delete_outline_rounded, size: 18, color: mm.slow),
           onPressed: onDelete,
