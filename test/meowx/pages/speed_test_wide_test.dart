@@ -133,7 +133,7 @@ void main() {
   });
 
   group('测速页', () {
-    // 后两个是 1100×720 / 910×620 的 Windows / Linux 窗口去掉二级页顶上 40 高的窗口栏（WindowPageFrame，测试里没有）后页面实际拿到的高度
+    // 后两个是 1100×720 / 910×620 的 Windows / Linux 窗口去掉顶上 40 高的窗口栏后页面实际拿到的高度
     for (final size in const [Size(1280, 800), Size(1100, 720), Size(910, 620), Size(1100, 680), Size(910, 580)]) {
       testWidgets('桌面窗口 ${size.width.toInt()}×${size.height.toInt()}：两栏一屏放下，不用滚', (tester) async {
         _window(tester, size.width, size.height);

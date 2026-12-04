@@ -210,20 +210,14 @@ class _WindowContainerState extends ConsumerState<WindowManager>
 class WindowHeaderContainer extends StatelessWidget {
   final Widget child;
 
-  /// MeowX：窗口按钮并进页面标题那一行，不再单占顶上一条标题栏（见 lib/meowx/app/window_controls.dart）
-  final bool merged;
+  final bool desktopControls;
 
-  const WindowHeaderContainer({super.key, required this.child, this.merged = false});
+  const WindowHeaderContainer({super.key, required this.child, required this.desktopControls});
 
   @override
   Widget build(BuildContext context) {
-    if (merged) {
-      return Stack(
-        children: [
-          child,
-          const Positioned(top: windowControlsTop, right: 4, child: WindowHeader(merged: true)),
-        ],
-      );
+    if (desktopControls) {
+      return DesktopWindowFrame(controls: const WindowHeader(controlsOnly: true), child: child);
     }
     return Consumer(
       builder: (_, ref, child) {
@@ -250,10 +244,10 @@ class WindowHeaderContainer extends StatelessWidget {
 }
 
 class WindowHeader extends ConsumerStatefulWidget {
-  /// MeowX：只画按钮（并进页面标题行），不画整条可拖动的标题栏、不做悬停才显示
-  final bool merged;
+  /// 桌面窗口栏的右端只需这四个常显按钮。
+  final bool controlsOnly;
 
-  const WindowHeader({super.key, this.merged = false});
+  const WindowHeader({super.key, this.controlsOnly = false});
 
   @override
   ConsumerState<WindowHeader> createState() => _WindowHeaderState();
@@ -313,7 +307,7 @@ class _WindowHeaderState extends ConsumerState<WindowHeader> {
 
   Widget _buildActions() {
     final shouldUseHoverEffect = system.isWindows || system.isLinux;
-    final alwaysShowTitleBar = widget.merged ||
+    final alwaysShowTitleBar = widget.controlsOnly ||
         ref.watch(
           vpnSettingProvider.select((state) => state.alwaysShowTitleBar),
         );
@@ -343,13 +337,6 @@ class _WindowHeaderState extends ConsumerState<WindowHeader> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (widget.merged)
-                    Container(
-                      width: 1,
-                      height: 18,
-                      margin: const EdgeInsets.only(right: 8),
-                      color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.7),
-                    ),
                   ValueListenableBuilder(
                     valueListenable: isPinNotifier,
                     builder: (_, value, _) {
@@ -402,7 +389,7 @@ class _WindowHeaderState extends ConsumerState<WindowHeader> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.merged) {
+    if (widget.controlsOnly) {
       return Material(type: MaterialType.transparency, child: _buildActions());
     }
     return Material(
@@ -584,7 +571,8 @@ class _DesktopWindowButtonState extends State<_DesktopWindowButton> {
         ),
       ),
     );
-    if (widget.tooltip != null) {
+    // 窗口栏在 MaterialApp.builder 里、Navigator 外面，上面没有 Overlay：没有就不带提示（Tooltip 找不到 Overlay 会抛错）
+    if (widget.tooltip != null && Overlay.maybeOf(context) != null) {
       btn = Tooltip(message: widget.tooltip!, child: btn);
     }
     return btn;

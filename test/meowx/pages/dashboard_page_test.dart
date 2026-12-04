@@ -1,7 +1,9 @@
 import 'package:bett_box/common/common.dart';
 import 'package:bett_box/controller.dart';
 import 'package:bett_box/enum/enum.dart';
+import 'package:bett_box/manager/window_manager.dart' show WindowHeader, WindowHeaderContainer;
 import 'package:bett_box/meowx/app/meow_tab.dart';
+import 'package:bett_box/meowx/app/window_controls.dart' show DesktopWindowFrame;
 import 'package:bett_box/meowx/pages/dashboard/active_connections_card.dart';
 import 'package:bett_box/meowx/pages/dashboard/dashboard_page.dart';
 import 'package:bett_box/meowx/pages/dashboard/hero_card.dart';
@@ -12,13 +14,17 @@ import 'package:bett_box/meowx/state/connection.dart';
 import 'package:bett_box/meowx/state/exit_ip.dart';
 import 'package:bett_box/meowx/state/meow_settings.dart';
 import 'package:bett_box/meowx/state/status.dart';
+import 'package:bett_box/meowx/state/ui_prefs.dart' show MeowVisualPreset;
 import 'package:bett_box/meowx/theme/m3.dart';
 import 'package:bett_box/meowx/theme/m3_kit.dart';
 import 'package:bett_box/meowx/theme/meow_theme.dart';
+import 'package:bett_box/meowx/theme/page_background.dart' show MeowBgBox;
+import 'package:bett_box/meowx/theme/tokens.dart';
 import 'package:bett_box/models/models.dart';
 import 'package:bett_box/providers/providers.dart';
 import 'package:bett_box/state.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -27,6 +33,13 @@ import '../support/haptics.dart';
 import '../support/release_frames.dart';
 
 // 各 Notifier 换成不碰 globalState / 核心 / 网络的替身，页面本身的布局与交互保持真实。
+
+class _Power extends PowerController {
+  int toggles = 0;
+
+  @override
+  Future<void> toggle() async => toggles++;
+}
 
 class _Meow extends MeowSetting {
   _Meow(this.initial);
@@ -261,6 +274,7 @@ Future<void> _pump(
   required Size size,
   required List<Override> overrides,
   double textScale = 1.4,
+  bool desktopWindow = false,
   double bottomInset = 0,
   Brightness brightness = Brightness.light,
   bool disableAnimations = false,
@@ -284,7 +298,7 @@ Future<void> _pump(
             padding: EdgeInsets.only(bottom: bottomInset),
             disableAnimations: disableAnimations,
           ),
-          child: child!,
+          child: desktopWindow ? WindowHeaderContainer(desktopControls: true, child: child!) : child!,
         ),
         home: Scaffold(body: child),
       ),
@@ -299,6 +313,80 @@ DashboardPage _page() => DashboardPage(fetchConnections: () async => _conns);
 void main() {
   setUpAll(() {
     SharedPreferences.setMockInitialValues({});   // 宽屏的「网络测速」卡读测速记录
+  });
+
+  testWidgets('桌面窗口缩小再滚动：窗口按钮与首页电源键各自响应点击', (tester) async {
+    const channel = MethodChannel('window_manager');
+    final calls = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      return false;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final power = _Power();
+    await _pump(
+      tester,
+      _page(),
+      size: const Size(899, 610),
+      overrides: [
+        ..._overrides(running: true, wide: true, profile: _profile),
+        powerProvider.overrideWith(() => power),
+      ],
+      desktopWindow: true,
+    );
+    tester.view.physicalSize = const Size(760, 480);
+    await tester.pump();
+
+    final header = find.byType(WindowHeader);
+    final viewport = find.byType(Scrollable).first;
+    final powerButton = find.byType(M3PowerButton).first;
+    final minimize = find.descendant(of: header, matching: find.byIcon(Icons.remove_rounded));
+    final bounds = tester.getRect(header);
+    expect(tester.getRect(viewport).top, greaterThanOrEqualTo(bounds.bottom));
+
+    // 把电源键滚到列表顶边，复现它最靠近最小化 / 最大化按钮的位置。
+    final scroll = tester.state<ScrollableState>(viewport).position;
+    scroll.jumpTo(tester.getTopLeft(powerButton).dy - tester.getTopLeft(viewport).dy);
+    await tester.pump();
+    expect(scroll.pixels, greaterThan(0));
+    expect(tester.getRect(header), bounds);
+    // 电源键贴着列表顶边、在窗口栏下面（窗口按钮 32 高，在 40 高的栏里竖直居中）
+    expect(tester.getRect(powerButton).top, closeTo(tester.getRect(viewport).top, 0.1));
+    expect(tester.getRect(powerButton).top, greaterThanOrEqualTo(bounds.bottom));
+    await tester.tap(powerButton);
+    await tester.pump();
+    expect(power.toggles, 1);
+    expect(calls, isNot(contains('minimize')));
+    await tester.tap(minimize);
+    await tester.pump();
+    expect(calls.where((method) => method == 'minimize'), hasLength(1));
+    expect(power.toggles, 1);
+  });
+
+  testWidgets('桌面窗口栏的底跟着主题：亮 / 暗 × 几个视觉主题都与页面底（mm.bg）同色', (tester) async {
+    final seen = <Color>{};
+    for (final preset in const [MeowVisualPreset.crispMist, MeowVisualPreset.obsidian, MeowVisualPreset.sakuraAura]) {
+      for (final brightness in Brightness.values) {
+        final theme = meowThemeData(brightness: brightness, preset: preset);
+        await _pump(
+          tester,
+          _page(),
+          size: const Size(1100, 720),
+          overrides: _overrides(running: true, wide: true, profile: _profile),
+          desktopWindow: true,
+          theme: theme,
+        );
+        final bar = find.descendant(of: find.byType(DesktopWindowFrame), matching: find.byType(MeowBgBox)).first;
+        final fill = tester.widget<MeowBgBox>(bar).fill;
+        final bg = theme.extension<MeowTokens>()!.bg;
+        expect(fill.color, bg, reason: '$preset $brightness');
+        expect(bg.computeLuminance() < 0.5, brightness == Brightness.dark, reason: '$preset $brightness');
+        seen.add(bg);
+      }
+    }
+    // 不是写死的一种颜色：几个主题、亮暗下各不相同
+    expect(seen.length, greaterThan(2));
   });
 
   testWidgets('手机 · 已连接：窄屏 1.4 倍字号不溢出；主卡 / 当前节点 / 网速 / 订阅 / 指标 / 出口 IP', (tester) async {

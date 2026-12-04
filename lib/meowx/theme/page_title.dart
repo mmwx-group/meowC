@@ -7,7 +7,7 @@ import 'tokens.dart';
 import 'widgets.dart';
 
 /// 页内标题：26pt bold，作为内容首行随滚动走；右侧可放圆形按钮。
-/// Windows：窗口按钮并在这一行的最右边（见 window_controls.dart），这里让出位置、整行可拖动窗口。
+/// Windows / Linux 上也可以拖动页面标题来移动窗口。
 class PageTitle extends StatelessWidget {
   const PageTitle(this.title, {super.key, this.trailing, this.subtitle});
 
@@ -20,10 +20,7 @@ class PageTitle extends StatelessWidget {
     final mm = context.mm;
     return WindowDragArea(
       child: Padding(
-        padding: EdgeInsets.only(
-          top: 6,
-          right: windowControlsShown ? windowControlsReserve : 0,
-        ),
+        padding: const EdgeInsets.only(top: 6),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

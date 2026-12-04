@@ -388,3 +388,12 @@
 - 9a65d2b 里「保存的节点不在组里时不写回第一个成员」那部分（`syncSelectionsFromCore`、`GroupExt.remembers` / `currentSelected`、`core/meow_select.go`）保留：节点下架时选择原样留着，靠它不被第一个成员盖掉。
 - 行为变化：同一个入口、凭据也相同、只靠 SNI 分流（或内容完全一样）的几个节点，以前「整份只差名字时按位置认」「按去掉尾缀的名字认」，现在不认、保持原样（与 MeowX 一致）。
 - 测试：`test/meowx/state/node_identity_test.dart`（夹具与期望值来自 Swift 实跑）、`test/meowx/state/selection_sync_test.dart`。
+
+## 2026-12-04 · Windows / Linux：窗口按钮挪回顶上单独一条窗口栏
+- 起因：按钮并进页面标题行时（2026-10，见上面 Linux 那条），窗口缩小再往下滚，首页电源键滚到标题行右边、正好在最小化 / 最大化按钮底下，点击互相抢。
+- `lib/manager/window_manager.dart`：`WindowHeaderContainer(merged:)` 换成 `desktopControls:`，开着时用 `DesktopWindowFrame`（`lib/meowx/app/window_controls.dart`）包住整个 App：顶上一条 40 高、可拖动的窗口栏，按钮在右端，页面在它下面；`WindowHeader(merged:)` 改名 `controlsOnly:`。按钮样式是 2026-11-21 的桌面打磨版（36×32、悬停底色、关闭键悬停变红）；按钮在 Navigator 外面、上面没有 Overlay，所以不带提示文字。
+- `lib/application.dart`：桌面传 `desktopControls`；Android 模拟器的桌面预览（`MEOWX_PREVIEW_DESKTOP`）同样包这条栏（按钮是假的）。
+- `lib/common/navigator.dart`：二级页不再包 `WindowPageFrame`（已删）。
+- 其余在 `lib/meowx/`：页面标题行不再给按钮让位置（`windowControlsReserve` 等常量删掉），仍可拖动窗口；栏的底用 `MeowPageBackground`（与页面底同一套 token，跟着亮 / 暗与视觉主题）。
+- 测试：`test/meowx/pages/dashboard_page_test.dart`（缩小窗口、把电源键滚到列表顶边，电源键与最小化按钮各自只响应自己的点击；栏的底在亮 / 暗 × 三个视觉主题下都等于页面底）。
+

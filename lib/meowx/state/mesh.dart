@@ -54,7 +54,7 @@ class MeshRuntime {
   List<String> localIPv4s = const [];
 
   /// 这个平台有没有「允许喵窝里的设备访问这台电脑」：只 Windows / Linux（安卓不显示也不生效）。
-  /// 单测里一律当没有（CI 在 Linux 上跑，同 isLinuxDesktop 的做法），要测的用例自己改它
+  /// 单测里一律当没有（CI 在 Linux 上跑，同 hasDesktopWindowControls 的做法），要测的用例自己改它
   bool acceptInboundSupported =
       (Platform.isWindows || Platform.isLinux) && !Platform.environment.containsKey('FLUTTER_TEST');
 

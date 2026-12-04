@@ -576,11 +576,9 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // 标题行：标题 + 分段 + 搜索 + 本页操作。Windows 的窗口按钮并在这一行最右边（见 window_controls.dart）：
-          // 让出它们的位置、整行可拖动窗口；上边距 8 让 40 高的这一行与窗口按钮居中对齐（同 PageTitle 的第一行）
           WindowDragArea(
             child: Padding(
-              padding: EdgeInsets.only(top: 8, right: windowControlsShown ? windowControlsReserve : 0),
+              padding: const EdgeInsets.only(top: 8),
               child: Row(
                 children: [
                   Text(
