@@ -101,7 +101,15 @@ class _MePageState extends ConsumerState<MePage> {
       );
     }
 
-    const proxy = MeSection(title: '代理与测速', children: [ProxyRows()]);
+    // 代理与测速 + 同步间隔 + 主控通知：同 iOS「代理与测速」页的三张卡，当一个分组排（三列不从中间切开）
+    const proxy = _SectionStack(
+      title: '代理与测速',
+      children: [
+        MeSection(title: '代理与测速', children: [ProxyRows()]),
+        MeSection(children: [SyncIntervalRows()]),
+        MeSection(children: [PanelNoticeRows()]),
+      ],
+    );
     final traffic = MeSection(title: '流量控制', children: [TrafficRows(showProxyApps: system.isAndroid)]);
     final platform = <MeSection>[
       if (isDesktopUi) ...const [
@@ -117,7 +125,7 @@ class _MePageState extends ConsumerState<MePage> {
     final rest = <MeSection>[
       // 组网（喵窝 / Tailscale 三选一）：管理员账号、订阅里有组网节点或开着一个时才列
       if (ref.watch(networkingEntryVisibleProvider)) const MeSection(title: '组网', children: [NetworkingRow()]),
-      const MeSection(title: '本地代理 · 订阅', children: [LocalProxyRows(), SyncRows()]),
+      const MeSection(title: '本地代理', children: [LocalProxyRows()]),
       // 辅助功能：po0 / GGY / AkileCDN 加白（说明收在标题的 ⓘ 里）
       const MeSection(title: '辅助功能 · $whitelistGroupTitle', info: whitelistInfo, children: [AssistRows()]),
       // 外观多了字体 / 文字缩放等几行（M3 改版并进来的），和「关于」拆成两组：三列按分组切，组太大切不匀
@@ -126,7 +134,7 @@ class _MePageState extends ConsumerState<MePage> {
     ];
     // 顺序：Windows / Linux 平台专属分组在前（同以前的第 2 列），平板没有那么多专属项、排在通用的「代理 / 流量」后面；
     // 整串按实际高度连续切成三段（接在账户 + 订阅下面 / 第 2 列 / 第 3 列），见 BalancedColumns
-    final sections = isDesktopUi ? [...platform, proxy, traffic, ...rest] : [proxy, traffic, ...platform, ...rest];
+    final sections = <Widget>[if (isDesktopUi) ...[...platform, proxy, traffic] else ...[proxy, traffic, ...platform], ...rest];
     return Padding(
       padding: widePagePadding().copyWith(bottom: 0),
       // 窗口再宽内容也不跟着拉长（开关离标题太远）；靠左，标题与其它页对齐
@@ -162,7 +170,10 @@ class _MePageState extends ConsumerState<MePage> {
                       ],
                     ),
                     // 按标题认分组：「组网」时有时无，不带 key 的话后面各组的状态会错位
-                    sections: [for (final s in sections) MeDense(key: ValueKey(s.title), child: s)],
+                    sections: [
+                      for (final s in sections)
+                        MeDense(key: ValueKey(s is _SectionStack ? s.title : (s as MeSection).title), child: s),
+                    ],
                   ),
                 ),
               ),
@@ -172,6 +183,22 @@ class _MePageState extends ConsumerState<MePage> {
       ),
     );
   }
+}
+
+/// 宽屏里当一个分组排的几张卡（三列按分组切，不从它们中间切开）；[title] 只用来认分组。
+class _SectionStack extends StatelessWidget {
+  const _SectionStack({required this.title, required this.children});
+
+  final String title;
+  final List<MeSection> children;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final (i, c) in children.indexed) ...[if (i > 0) const SizedBox(height: 10), c],
+    ],
+  );
 }
 
 /// 设置入口行上的图标（设计稿的线性图标路径，24 网格）。
@@ -185,7 +212,6 @@ enum _Glyph {
   window('M4 5h16v14H4zM4 9h16'),
   keyboard('M3 7h18v10H3zM7 11h.01M11 11h.01M15 11h.01M8 14h8'),
   server('M4 6h16v5H4zM4 13h16v5H4zM7 8.5h.01M7 15.5h.01'),
-  sync('M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5'),
   // 扳手（Feather「tool」，MIT）
   assist('M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z'),
   log('M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5'),
@@ -261,13 +287,15 @@ class _EntryList extends ConsumerWidget {
       onTap: onTap,
     );
     // 从底部升起的设置卡片：一张白卡装这一组的行（「代理应用」「高级」内容多，仍整页推入）
-    VoidCallback page(String title, Widget rows, {String? caption}) =>
+    // [more] = 后面再接几张卡（每个一张，同 iOS 的分卡）
+    VoidCallback page(String title, Widget rows, {String? caption, List<Widget> more = const []}) =>
         () => showMeSheet(
           context,
           MeSubPage.list(
             title: title,
             children: [
               MeSection(children: [rows]),
+              for (final r in more) MeSection(children: [r]),
               if (caption != null) MeCaption(caption),
             ],
           ),
@@ -276,7 +304,13 @@ class _EntryList extends ConsumerWidget {
     return MeSection(
       title: '设置',
       children: [
-        entry(_Glyph.proxy, '代理与测速', '${meow.dnsMode.label} · ${meow.latencyMode.label}', page('代理与测速', const ProxyRows())),
+        // 同 iOS：「代理与测速」一页三张卡，后两张是同步间隔与主控通知
+        entry(
+          _Glyph.proxy,
+          '代理与测速',
+          '${meow.dnsMode.label} · ${meow.latencyMode.label}',
+          page('代理与测速', const ProxyRows(), more: const [SyncIntervalRows(), PanelNoticeRows()]),
+        ),
         entry(
           _Glyph.traffic,
           '流量控制',
@@ -331,12 +365,6 @@ class _EntryList extends ConsumerWidget {
           entry(_Glyph.keyboard, '全局快捷键', null, page('全局快捷键', const HotkeyRows()), platform: true),
         ],
         entry(_Glyph.server, '本地代理', '$port · ${allowLan ? '局域网可用' : '仅本机'}', page('本地代理', const LocalProxyRows())),
-        entry(
-          _Glyph.sync,
-          '订阅同步',
-          syncIntervalLabels[meow.syncIntervalHours] ?? syncIntervalLabels[24],
-          page('订阅同步', const SyncRows()),
-        ),
         entry(_Glyph.assist, '辅助功能', assistSummary(meow), () => showMeSheet(context, const AssistPage())),
         // 只有一个开关，直接放在列表里，不进二级页
         LogSwitchRow(leading: icon(_Glyph.log)),

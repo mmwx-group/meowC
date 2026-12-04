@@ -262,9 +262,11 @@ void main() {
     expect(find.text('账号登录'), findsOneWidget);
     expect(find.text('导入'), findsOneWidget);
     expect(find.textContaining('还没有订阅'), findsOneWidget);
-    for (final label in ['代理与测速', '流量控制', '本地代理', '订阅同步', '辅助功能', '记录日志', '外观', '高级', '关于']) {
+    for (final label in ['代理与测速', '流量控制', '本地代理', '辅助功能', '记录日志', '外观', '高级', '关于']) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
+    // 同步间隔 / 主控通知挪进了「代理与测速」（同 iOS），没有单独的「订阅同步」入口
+    expect(find.text('订阅同步'), findsNothing);
     expect(find.text('跟随订阅 · HTTPS 延迟'), findsOneWidget);
     expect(find.text('0.2.0 · 检查更新'), findsOneWidget);
     // 入口行末尾一个箭头；开关行没有
@@ -296,8 +298,8 @@ void main() {
     expect(find.text('账户下的订阅'), findsOneWidget);
     expect(find.text('主力订阅（主控上的名字）'), findsOneWidget);   // 已下载的也列（点了直接切过去）
     expect(find.text('还没导入的订阅'), findsOneWidget);
-    // 订阅同步只写间隔；加白挪进「辅助功能」，入口行写开着哪几项
-    expect(find.text('每天'), findsOneWidget);
+    // 同步间隔挪进「代理与测速」，「我的」页上不再写；加白挪进「辅助功能」，入口行写开着哪几项
+    expect(find.text('每天'), findsNothing);
     expect(find.text('po0 加白'), findsOneWidget);
 
     // 点别的档 = 设为当前
@@ -450,6 +452,24 @@ void main() {
     expect(find.text('阻止 QUIC'), findsOneWidget);   // 回到「我的」：入口行的摘要跟着变
   });
 
+  testWidgets('手机 ·「代理与测速」一页三张卡（同 iOS）：DNS / 测速一张、同步间隔一张、主控通知一张', (tester) async {
+    await _pump(tester, const MePage(), size: _phone, overrides: _overrides(), textScale: 1);
+    await _openSheet(tester, '代理与测速');
+    final page = find.byType(MeSubPage);
+    final cards = find.descendant(of: page, matching: find.byType(MeSection));
+    expect(cards, findsNWidgets(3));
+    Finder inCard(int i, String text) => find.descendant(of: cards.at(i), matching: find.text(text));
+    expect(inCard(0, 'DNS 模式'), findsOneWidget);
+    expect(inCard(0, '测速地址'), findsOneWidget);
+    expect(inCard(1, '同步间隔'), findsOneWidget);   // 手机上不带「订阅」两字（宽屏没有页标题，才写全）
+    expect(inCard(1, '每天'), findsOneWidget);
+    expect(inCard(2, '主控通知'), findsOneWidget);
+
+    await tester.tap(find.text('主控通知'));
+    await tester.pump();
+    expect(_container(tester, MeSubPage).read(meowSettingProvider).panelNotices, isFalse);
+  });
+
   testWidgets('设置页里拨开关带出下一级（局域网地址）', (tester) async {
     await _pump(tester, const MePage(), size: const Size(320, 760), overrides: _overrides());
     await _openSheet(tester, '本地代理');
@@ -519,10 +539,10 @@ void main() {
           remote: _remote,
         ),
       );
-      for (final label in ['高级设置', '代理与测速', '流量控制', '本地代理 · 订阅', '辅助功能 · 加白', '外观', '日志 · 关于']) {
+      for (final label in ['高级设置', '代理与测速', '流量控制', '本地代理', '辅助功能 · 加白', '外观', '日志 · 关于']) {
         expect(find.text(label), findsOneWidget, reason: '$label @ $size');
       }
-      for (final label in ['DNS 模式', '测速方式', '测速地址', '阻止 QUIC', '代理推送服务', 'DNS 劫持', '绕过代理', '端口', '允许局域网', '用户名', '密码', '订阅同步间隔', 'po0 加白', 'GGY 加白', 'AkileCDN 白名单', 'AkileCDN 节点', '主题', '记录日志', '版本', '检查更新', '开源许可']) {
+      for (final label in ['DNS 模式', '测速方式', '测速地址', '阻止 QUIC', '代理推送服务', 'DNS 劫持', '绕过代理', '端口', '允许局域网', '用户名', '密码', '订阅同步间隔', '主控通知', 'po0 加白', 'GGY 加白', 'AkileCDN 白名单', 'AkileCDN 节点', '主题', '记录日志', '版本', '检查更新', '开源许可']) {
         expect(find.text(label), findsOneWidget, reason: '$label @ $size');
       }
     }
@@ -545,7 +565,7 @@ void main() {
     );
     final sections = find.byType(MeSection);
     final titles = [for (final e in sections.evaluate()) (e.widget as MeSection).title];
-    expect(titles, containsAllInOrder(['代理与测速', '流量控制', '本地代理 · 订阅', '辅助功能 · 加白', '外观', '日志 · 关于']));
+    expect(titles, containsAllInOrder(['代理与测速', '流量控制', '本地代理', '辅助功能 · 加白', '外观', '日志 · 关于']));
 
     // 各列底边：第 1 列从账户卡算起
     final lead = tester.getRect(find.byType(AccountCard));
@@ -608,7 +628,8 @@ void main() {
           MeSection(children: [ProxyRows()]),
           MeSection(children: [TrafficRows(showProxyApps: true)]),
           MeSection(children: [LocalProxyRows()]),
-          MeSection(children: [SyncRows()]),
+          MeSection(children: [SyncIntervalRows()]),
+          MeSection(children: [PanelNoticeRows()]),
           MeSection(children: [LogSwitchRow()]),
           MeSection(children: [AppearanceRows()]),
           MeSection(children: [AboutRows()]),
@@ -620,12 +641,12 @@ void main() {
     expect(find.textContaining('192.168.31.120:7890'), findsNothing);   // 没开局域网时只列本机地址
     expect(find.textContaining('127.0.0.1:7890'), findsOneWidget);
     expect(find.text('代理应用'), findsOneWidget);
-    // 主控通知：订阅同步里的开关，缺省开，说明文字五端一致
+    // 主控通知：缺省开，说明文字五端一致
     expect(find.text('主控更新了订阅、切换了节点入口时发一条系统通知。同一件事 5 分钟内只提醒一次。'), findsOneWidget);
-    expect(_container(tester, SyncRows).read(meowSettingProvider).panelNotices, isTrue);
+    expect(_container(tester, PanelNoticeRows).read(meowSettingProvider).panelNotices, isTrue);
     await tester.tap(find.text('主控通知'));
     await tester.pump();
-    expect(_container(tester, SyncRows).read(meowSettingProvider).panelNotices, isFalse);
+    expect(_container(tester, PanelNoticeRows).read(meowSettingProvider).panelNotices, isFalse);
   });
 
   testWidgets('绕过代理 / DNS 劫持 / 排除域名：列出条目，点 × 删除', (tester) async {
