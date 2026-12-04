@@ -18,6 +18,8 @@ import '../config/subscription_meta.dart';
 import '../panel/account.dart';
 import '../panel/panel_notice.dart';
 import '../panel/realtime.dart';
+import 'entry_pick.dart';
+import 'entry_pick_demo.dart';
 import 'meow_settings.dart';
 import 'panel_notices.dart';
 import 'subscription_meta_store.dart';
@@ -207,6 +209,8 @@ class RealtimeSync {
   void start() {
     // 主控通知：内核推来的入口切换 / 文字消息由它接（通道在这边配，所以跟着这边起）
     ref.read(panelNoticesProvider);
+    // 管理员自选入口：内核交来的「入口固定已解除」由它接（App 内提示）
+    ref.read(entryPinAlertsProvider);
     ref.listen<(String, String)>(meowSettingProvider.select((s) => (s.account.host, s.account.token)), (_, _) => replan());
     // 订阅档只看 id 与地址（拼成字符串比：freezed 列表的 == 只认同一个实例）；删掉的档顺带丢掉它记下的应答头。
     // 只丢「刚才还在、现在没了」的：导入新订阅时应答头先记下、档案后加进列表，不能按「不在列表里」去删
@@ -344,7 +348,11 @@ Future<String> invokeMeowRealtime(Map<String, Object?> params) => clashCore.clas
 );
 
 /// 内核通道的调用（测试里换掉）。
-final coreRealtimeProvider = Provider<CoreRealtime>((ref) => const CoreRealtime(invokeMeowRealtime));
+final coreRealtimeProvider = Provider<CoreRealtime>(
+  (ref) => entryPickDemo
+      ? CoreRealtime((p) async => await entryPickDemoSend(p) ?? await invokeMeowRealtime(p))
+      : const CoreRealtime(invokeMeowRealtime),
+);
 
 /// 退出登录（清 token 之前调）：清掉这个主控指定的入口（规格 §6）。要在通道重配之前清：
 /// 这个主控要是还有订阅给的只读凭证，换上的 rt 通道连上后会按它那份订阅重新指定，不能被这里清掉；
@@ -374,7 +382,7 @@ final entryOverridesProvider = NotifierProvider<EntryOverridesController, List<E
 class EntryOverridesController extends Notifier<List<EntryOverride>> {
   static const _everyTicks = 6; // tick5s × 6 = 30 秒
   int _ticks = 0;
-  bool _fetching = false;
+  Future<void>? _inflight;
 
   @override
   List<EntryOverride> build() {
@@ -395,22 +403,36 @@ class EntryOverridesController extends Notifier<List<EntryOverride>> {
   bool updateShouldNotify(List<EntryOverride> previous, List<EntryOverride> next) =>
       !const ListEquality<EntryOverride>().equals(previous, next);
 
-  Future<void> refresh() async {
-    if (_fetching || ref.read(meowTabProvider) != MeowTab.proxies) return;
-    _fetching = true;
+  /// [force]：不看当前在不在节点页（固定 / 恢复跟随主控 / 回退之后要马上换小标）；正在取时等它取完再取一次。
+  Future<void> refresh({bool force = false}) async {
+    if (!force && ref.read(meowTabProvider) != MeowTab.proxies) return;
+    final inflight = _inflight;
+    if (inflight != null) {
+      if (!force) return;
+      await inflight;
+    }
+    final run = _fetch();
+    _inflight = run;
+    try {
+      await run;
+    } finally {
+      if (identical(_inflight, run)) _inflight = null;
+    }
+  }
+
+  Future<void> _fetch() async {
     try {
       if (!ref.read(initProvider)) return;
       state = await ref.read(coreRealtimeProvider).entries();
     } catch (e) {
       commonPrint.log('MeowX: 取入口覆盖表失败 $e');
-    } finally {
-      _fetching = false;
     }
   }
 }
 
 /// 节点 [name] 现在生效的主控指定入口（按订阅里这个节点的 server 查）；没有为 null。
 /// 只有一个入口 IP 时不显示（2026-11-17 用户要求：只有一个 IP 的转发链没什么可切的，小标只是干扰）；覆盖本身照常在内核里生效。
+/// 管理员连接（带候选，规格 entry-pick.md）或本机固定了入口时一个 IP 也显示：点开能选入口。
 final nodeEntryOverrideProvider = Provider.autoDispose.family<EntryOverride?, String>((ref, name) {
   final key = ref.watch(localNodeKeysProvider.select((m) => m[name]));
   if (key == null) return null;
@@ -418,5 +440,5 @@ final nodeEntryOverrideProvider = Provider.autoDispose.family<EntryOverride?, St
   final entry = ref.watch(
     entryOverridesProvider.select((list) => entryOverrideFor(key.server, list, port: key.port)),
   );
-  return entry != null && entry.ips.length >= 2 ? entry : null;
+  return entry != null && (entry.ips.length >= 2 || entry.pickable || entry.pinned != null) ? entry : null;
 });

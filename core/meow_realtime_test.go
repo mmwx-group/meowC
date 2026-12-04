@@ -2,12 +2,15 @@ package main
 
 import (
 	"encoding/json"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/metacubex/mihomo/component/entryoverride"
 	"github.com/metacubex/mihomo/component/panelrt"
+	"github.com/metacubex/mihomo/constant"
 )
 
 type fakeRT struct {
@@ -136,5 +139,41 @@ func TestHandleMeowRealtimeRejectsClearAll(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(handleMeowRealtime(`{"op":"nope"}`)), &res); err != nil || res["error"] == nil {
 		t.Fatalf("unknown op: %v %v", res, err)
+	}
+}
+
+// 管理员自选入口的三个操作（MeowX 仓库 Design/entry-pick.md §5）：没有这条链 / 不是候选回 error，固定成功回 pinned。
+func TestHandleMeowRealtimeEntryPin(t *testing.T) {
+	constant.SetHomeDir(t.TempDir())
+	panelrt.OnConfigApplied()
+	defer panelrt.ClearEntries("")
+	call := func(params string) map[string]any {
+		var res map[string]any
+		if err := json.Unmarshal([]byte(handleMeowRealtime(params)), &res); err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	if res := call(`{"op":"pin","chainId":7,"ip":"198.51.100.7"}`); res["error"] == nil {
+		t.Fatalf("pin without chain: %v", res)
+	}
+	entryoverride.Apply("https://panel.example.com", entryoverride.ScopeUser, entryoverride.OriginSnapshot, entryoverride.Update{
+		Server: "hk.test", IPs: []netip.Addr{netip.MustParseAddr("203.0.113.11")}, Rev: 1, ChainID: 7, Ports: entryoverride.PortList(50520),
+		Candidates: []entryoverride.Candidate{
+			{IP: netip.MustParseAddr("203.0.113.11"), Healthy: true, ExitMs: -1},
+			{IP: netip.MustParseAddr("198.51.100.7"), Healthy: true, ExitMs: -1},
+		}})
+	if res := call(`{"op":"pin","chainId":7,"ip":"192.0.2.1"}`); res["error"] == nil {
+		t.Fatalf("pin non-candidate: %v", res)
+	}
+	res := call(`{"op":"pin","source":"https://panel.example.com","chainId":7,"ip":"198.51.100.7"}`)
+	if pinned, ok := res["pinned"].(map[string]any); !ok || pinned["ip"] != "198.51.100.7" {
+		t.Fatalf("pin: %v", res)
+	}
+	if res := call(`{"op":"probe","chainId":99}`); res["error"] == nil {
+		t.Fatalf("probe unknown chain: %v", res)
+	}
+	if res := call(`{"op":"unpin","chainId":7}`); res["cleared"] != true {
+		t.Fatalf("unpin: %v", res)
 	}
 }

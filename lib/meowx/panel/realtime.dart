@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:collection/collection.dart';
+
 import '../config/subscription_meta.dart';
 import '../state/format.dart';
 
@@ -69,6 +71,87 @@ class CoreRealtime {
   Future<void> kick() => _call({'op': 'kick'});
 
   Future<List<EntryOverride>> entries() async => parseEntryOverrides((await _call({'op': 'entries'}))['entries']);
+
+  /// 管理员自选入口（规格 MeowX 仓库 Design/entry-pick.md §2）：把这台设备固定到链 [chainId] 的入口 [ip]。回错误文字，成功回 null。
+  Future<String?> pin({required String source, required int chainId, required String ip}) async {
+    final r = await _call({'op': 'pin', 'source': source, 'chainId': chainId, 'ip': ip});
+    final e = r['error']?.toString() ?? '';
+    return e.isEmpty ? null : e;
+  }
+
+  /// 恢复跟随主控（删掉链 [chainId] 的固定）。回有没有删掉。
+  Future<bool> unpin({required String source, required int chainId}) async =>
+      (await _call({'op': 'unpin', 'source': source, 'chainId': chainId}))['cleared'] == true;
+
+  /// 本机直连测链 [chainId] 各健康候选的 TCP 建连耗时（内核里 2 秒超时、并发）：IP → 毫秒，超时为 null。
+  /// 内核报错（没有这条链 / 没有候选 / 不知道端口）回 null。
+  Future<Map<String, int?>?> probe({required String source, required int chainId}) async {
+    final r = await _call({'op': 'probe', 'source': source, 'chainId': chainId});
+    final list = r['results'];
+    if (list is! List) return null;
+    return {
+      for (final it in list)
+        if (it is Map && it['ip'] is String) it['ip'] as String: (it['ms'] as num?)?.toInt(),
+    };
+  }
+}
+
+/// 转发链入口组的一个成员（管理员连接才有，规格 entry-pick.md §1）。
+class EntryCandidate {
+  const EntryCandidate({required this.ip, this.name, this.healthy = false, this.exitMs});
+
+  final String ip;
+
+  /// 入口服务器名称；没有为 null（显示 IP）
+  final String? name;
+
+  /// 主控当前判定这台入口能用
+  final bool healthy;
+
+  /// 主控测的「这台入口到出口」的总延迟（毫秒）；不知道为 null
+  final int? exitMs;
+
+  String get label => (name == null || name!.isEmpty) ? ip : name!;
+
+  static EntryCandidate? tryParse(Object? raw) {
+    if (raw is! Map) return null;
+    final ip = raw['ip'];
+    if (ip is! String || ip.trim().isEmpty) return null;
+    final name = raw['name'];
+    final exit = raw['exitMs'];
+    return EntryCandidate(
+      ip: ip.trim(),
+      name: name is String && name.trim().isNotEmpty ? name.trim() : null,
+      healthy: raw['healthy'] == true,
+      exitMs: exit is num && exit >= 0 ? exit.toInt() : null,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is EntryCandidate && other.ip == ip && other.name == name && other.healthy == healthy && other.exitMs == exitMs;
+
+  @override
+  int get hashCode => Object.hash(ip, name, healthy, exitMs);
+}
+
+/// 本机固定（规格 entry-pick.md §2）：这台设备只走 [ip]。
+class EntryPin {
+  const EntryPin({required this.ip, this.pinnedAt = 0});
+
+  final String ip;
+  final int pinnedAt;
+
+  static EntryPin? tryParse(Object? raw) {
+    if (raw is! Map || raw['ip'] is! String || (raw['ip'] as String).isEmpty) return null;
+    return EntryPin(ip: raw['ip'] as String, pinnedAt: (raw['pinnedAt'] as num?)?.toInt() ?? 0);
+  }
+
+  @override
+  bool operator ==(Object other) => other is EntryPin && other.ip == ip && other.pinnedAt == pinnedAt;
+
+  @override
+  int get hashCode => Object.hash(ip, pinnedAt);
 }
 
 /// 入口覆盖表的一条（内核 entryoverride.View）：主控把节点 [server] 指定成这几个入口 IP。
@@ -83,6 +166,10 @@ class EntryOverride {
     this.active = false,
     this.ports,
     this.names,
+    this.candidates,
+    this.group,
+    this.strategy,
+    this.pinned,
   });
 
   final String server;
@@ -108,9 +195,30 @@ class EntryOverride {
   /// 只有管理员账号的连接才有；没有名字的 IP 不在表里，一个都没有时为 null（照旧只显示 IP）。
   final Map<String, String>? names;
 
+  /// 入口组全部成员（规格 entry-pick.md §1，只有管理员连接才有）；null = 没有（普通用户，气泡维持原样）。
+  final List<EntryCandidate>? candidates;
+
+  /// 入口组名称 / 策略原文（只显示）
+  final String? group;
+  final String? strategy;
+
+  /// 本机固定；null = 跟随主控
+  final EntryPin? pinned;
+
+  /// 有候选可选（= 管理员连接）
+  bool get pickable => candidates != null && candidates!.isNotEmpty && chainId != 0;
+
+  /// IP 的名称：候选里的名字优先，再用 names
+  String? nameOf(String ip) {
+    for (final c in candidates ?? const <EntryCandidate>[]) {
+      if (c.ip == ip && c.name != null) return c.name;
+    }
+    return names?[ip];
+  }
+
   /// 这个 IP 在界面上的写法：有名称「香港入口 A（203.0.113.11）」，没有就是 IP
   String ipLabel(String ip) {
-    final name = names?[ip];
+    final name = nameOf(ip);
     return name == null ? ip : '$name（$ip）';
   }
 
@@ -127,7 +235,17 @@ class EntryOverride {
     active: j['active'] == true,
     ports: j['ports'] is List ? [for (final p in j['ports'] as List) if (p is num) p.toInt()] : null,
     names: _parseNames(j['names']),
+    candidates: _parseCandidates(j['candidates']),
+    group: j['group'] is String && (j['group'] as String).trim().isNotEmpty ? (j['group'] as String).trim() : null,
+    strategy: j['strategy'] is String && (j['strategy'] as String).trim().isNotEmpty ? (j['strategy'] as String).trim() : null,
+    pinned: EntryPin.tryParse(j['pinned']),
   );
+
+  static List<EntryCandidate>? _parseCandidates(Object? raw) {
+    if (raw is! List) return null;
+    final out = [for (final it in raw) ?EntryCandidate.tryParse(it)];
+    return out.isEmpty ? null : out;
+  }
 
   /// 名称表：不是对象 = 没有；值不是字符串 / 空白的那一项跳过（内核已经按集合筛过、截过长度）
   static Map<String, String>? _parseNames(Object? raw) {
@@ -152,10 +270,29 @@ class EntryOverride {
       other.ips.join(',') == ips.join(',') &&
       other.ports?.join(',') == ports?.join(',') &&
       // 同一个 rev 也可能补上名称（主控升级后的快照），名称要算进来，界面才会跟着换
-      _namesKey(other.names) == _namesKey(names);
+      _namesKey(other.names) == _namesKey(names) &&
+      // 候选（同 rev 的 probe 也会换）、组名、策略、本机固定
+      const ListEquality<EntryCandidate>().equals(other.candidates, candidates) &&
+      other.group == group &&
+      other.strategy == strategy &&
+      other.pinned == pinned &&
+      other.chainId == chainId &&
+      other.source == source;
 
   @override
-  int get hashCode => Object.hash(server, rev, active, updatedAt, ips.join(','), ports?.join(','), _namesKey(names));
+  int get hashCode => Object.hash(
+    server,
+    rev,
+    active,
+    updatedAt,
+    ips.join(','),
+    ports?.join(','),
+    _namesKey(names),
+    candidates == null ? null : Object.hashAll(candidates!),
+    group,
+    strategy,
+    pinned,
+  );
 
   static String? _namesKey(Map<String, String>? m) =>
       m == null ? null : (m.entries.map((e) => '${e.key}=${e.value}').toList()..sort()).join('\n');

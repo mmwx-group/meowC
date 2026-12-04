@@ -14,6 +14,7 @@ import '../config/direct_profile.dart';
 import '../pages/connections/connections_page.dart';
 import '../pages/dashboard/dashboard_page.dart';
 import '../pages/me/me_page.dart';
+import '../pages/proxies/entry_badge.dart';
 import '../pages/proxies/proxies_page.dart';
 import '../panel/client.dart';
 import '../panel/po0.dart';
@@ -21,6 +22,7 @@ import '../state/akile_reporter.dart';
 import '../state/battery_prompt.dart';
 import '../state/connection.dart';
 import '../state/dial_failures.dart';
+import '../state/entry_pick.dart';
 import '../state/ggy_reporter.dart';
 import '../state/home_widget.dart';
 import '../state/mesh.dart';
@@ -87,6 +89,8 @@ class _MeowRootState extends ConsumerState<MeowRoot> {
     if (system.isAndroid) MeowHaptics.androidSdk = globalState.appState.version;
     // 主控实时通道（入口即时切换 + 订阅自动更新）：通道在内核里，这里建出 Dart 一侧的同步（要连哪些主控、订阅待更新队列）
     ref.read(realtimeSyncProvider);
+    // 管理员自选入口：固定的入口被主控判定不可用、自动回退时在 App 内提示（不发系统通知）
+    ref.read(entryPinAlertsProvider).presenter = showEntryPinReleased;
     // po0 加白：以设置开关为准。开着 → 启动（核心 init 完）/ 登录后拉列表并立刻上报；开关刚打开、登录 / 登出、
     // 自定义条目增删时无视去重立刻报（直连规则随之更新）。关掉 → 停表清空；没登录时只报自己添加的，一条都没有才停
     _po0Sub = ref.listenManual(
