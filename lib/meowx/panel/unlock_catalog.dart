@@ -69,6 +69,9 @@ enum UnlockTone { ok, partial, bad, banned, muted }
 
 bool isUnlocked(String status) => status == 'yes' || status == 'originals_only';
 
+/// 检测本身失败（超时 / 拿不到响应），或不认识的状态：是「不知道」，不是「没解锁」。
+bool isUnlockCheckFailed(String status) => !const {'yes', 'originals_only', 'no', 'banned'}.contains(status);
+
 Color unlockToneColor(UnlockTone tone, MeowTokens mm) => switch (tone) {
   UnlockTone.ok => mm.good,
   UnlockTone.partial => mm.orange,

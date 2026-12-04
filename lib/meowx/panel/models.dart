@@ -240,20 +240,20 @@ enum UnlockLevel {
   final String label;
 }
 
-/// 徽标 / 头行 / 分类标签共用口径（与 iOS 一致）：只数有「解锁 / 未解锁」二值结论的服务，
-/// 信息类（Apple 地区、Steam 货币、CDN…）的 yes 只表示测到了，不进分子分母；全是信息类时退回按全部条目数。
+/// 徽标 / 头行 / 分类标签共用口径，与主控一致（前端 UnlockHoverIcon、后端 summarizeNodeUnlocks；三端同一套）：
+/// 检测失败的不进分子分母；地区 · 信息类照常计数，yes 算解锁。
+/// 以前客户端把信息类排除在外，同一个节点主控显示 20/21、客户端是 13/14，颜色也对不上。
 class UnlockSummary {
   const UnlockSummary({required this.unlocked, required this.total});
   final int unlocked, total;
 
   static UnlockSummary of(List<UnlockEntry> entries) {
-    final checkable = entries.where((e) => !e.meta.info).toList();
-    final pool = checkable.isEmpty ? entries : checkable;
-    return UnlockSummary(unlocked: pool.where((e) => e.unlocked).length, total: pool.length);
+    final tested = entries.where((e) => !isUnlockCheckFailed(e.status)).toList();
+    return UnlockSummary(unlocked: tested.where((e) => e.unlocked).length, total: tested.length);
   }
 
   UnlockLevel get level {
-    if (total > 0 && unlocked == total) return UnlockLevel.full;
+    if (total > 0 && unlocked >= total) return UnlockLevel.full;
     return unlocked > 0 ? UnlockLevel.partial : UnlockLevel.none;
   }
 }

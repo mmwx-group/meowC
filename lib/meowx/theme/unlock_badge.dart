@@ -5,10 +5,10 @@ import '../panel/unlock_catalog.dart';
 import 'popover.dart';
 import 'tokens.dart';
 
-/// 三态的颜色 / 图标（绿开锁 = 全部解锁，橙开锁 = 部分解锁，灰闭锁 = 一个都没解锁；颜色取主题 token，设计稿 --good / --warn）。
+/// 三态的颜色 / 图标，同主控：金开锁 = 全部解锁（与回程金牌同色），绿开锁 = 部分解锁，灰闭锁 = 一个都没解锁。
 Color unlockLevelColor(UnlockLevel level, MeowTokens mm) => switch (level) {
-  UnlockLevel.full => mm.good,
-  UnlockLevel.partial => mm.mid,
+  UnlockLevel.full => mm.gold,
+  UnlockLevel.partial => mm.good,
   UnlockLevel.none => mm.t2,
 };
 
@@ -37,7 +37,7 @@ class UnlockBadge extends StatelessWidget {
   }
 }
 
-/// 详情：头行「节点名 · 解锁 n/m」→ 分类选项卡（流媒体 / AI / 其他，带 x/y）→ 逐行服务 + 状态 + 地区 → 页脚说明。
+/// 详情：头行「节点名 · 解锁 n/m」→ 分类选项卡（流媒体 / AI / 交易所 / 其他，带 x/y）→ 逐行服务 + 状态 + 地区 → 页脚说明。
 class UnlockDetail extends StatefulWidget {
   const UnlockDetail({super.key, required this.node});
   final NodeUnlocks node;
@@ -80,7 +80,7 @@ class _UnlockDetailState extends State<UnlockDetail> {
                     style: TextStyle(fontSize: MeowFont.footnote, fontWeight: FontWeight.w600, color: mm.t1)),
               ),
               const SizedBox(width: 8),
-              // 与徽标同口径（信息类不计），三端一致
+              // 与徽标同口径（同主控：检测失败不计），三端一致
               Text('${widget.node.level.label} ${widget.node.summary.unlocked}/${widget.node.summary.total}',
                   style: MeowFont.mono(size: MeowFont.caption2, color: mm.t2)),
             ],

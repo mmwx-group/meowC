@@ -205,6 +205,32 @@ void main() {
     expect(unlockServiceMeta('binance').label, 'Binance');
   });
 
+  test('解锁目录同主控：key 与顺序、交易所一类、信息类', () {
+    expect(unlockServices.map((s) => s.key).toList(), [
+      'netflix', 'disneyplus', 'youtube_premium', 'prime_video', 'tvb_anywhere', 'iqiyi', 'bing', 'apple',
+      'openai', 'gemini', 'claude', 'wikipedia', 'google_play', 'google_search', 'steam', 'reddit', 'dazn',
+      'onetrust', 'youtube_cdn', 'netflix_cdn', 'sdggge', 'bybit', 'binance', 'okx',
+    ]);
+    expect(unlockServices.where((s) => s.info).map((s) => s.key).toSet(),
+        {'iqiyi', 'bing', 'apple', 'google_play', 'steam', 'onetrust', 'youtube_cdn', 'netflix_cdn', 'okx'});
+    expect(UnlockCategory.values.map((c) => c.label), ['流媒体', 'AI', '交易所', '其他']);
+    expect(unlockServiceMeta('okx').category, UnlockCategory.exchange);
+  });
+
+  test('解锁计数同主控：信息类照常计数、检测失败不计；三态', () {
+    UnlockSummary of(List<String> statuses) =>
+        UnlockSummary.of([for (final s in statuses) UnlockEntry(service: 'apple', status: s)]);
+    final info = of(['yes', 'no', 'yes', 'yes']);   // 以前信息类不计数
+    expect((info.unlocked, info.total), (3, 4));
+    expect(info.level, UnlockLevel.partial);
+    final failed = of(['yes', 'originals_only', 'failed', '', 'weird']);
+    expect((failed.unlocked, failed.total), (2, 2));
+    expect(failed.level, UnlockLevel.full);
+    expect(of(['no', 'banned']).level, UnlockLevel.none);
+    expect(of([]).level, UnlockLevel.none);
+    expect(of(['failed']).level, UnlockLevel.none);
+  });
+
   test('登录深链', () {
     final r = parseLoginLink(Uri.parse('miaomiaowu://login?host=panel.example.com&code=abc'));
     expect(r?.base, 'https://panel.example.com');
