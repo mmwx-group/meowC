@@ -1380,7 +1380,7 @@ class AppController {
     // resumeForegroundUpdates 不会去碰核心；界面靠 initProvider 显示「正在加载…」，电源键等入口本来就
     // 经 _coreLifecycleLock / _initCore 排队（Android 一直是界面先出来）。静默启动不提前显示，仍由下面的分支决定。
     var windowShownEarly = false;
-    if (system.isWindows && !_ref.read(appSettingProvider).silentLaunch) {
+    if (system.isDesktop && !_ref.read(appSettingProvider).silentLaunch) {
       try {
         // 等首帧光栅化完再显示，窗口一出来就有内容而不是先闪一下空白；等不到（最多半秒）也照样显示
         await WidgetsBinding.instance.waitUntilFirstFrameRasterized.timeout(
