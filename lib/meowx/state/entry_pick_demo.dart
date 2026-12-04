@@ -6,8 +6,8 @@ import 'package:flutter/foundation.dart';
 import '../panel/entry_pick.dart';
 
 /// 仅 debug 生效的截图示例：`--dart-define=MEOWX_ENTRY_PICK_DEMO=true` 时，内核的 entries / pin / unpin / probe
-/// 由这里的假数据回答（server 为 hk-entry.example.com、端口 50520 的节点上出现管理员的入口气泡；全是文档保留地址），
-/// 主控拉取接口回固定的到出口延迟；固定深圳入口 C 12 秒后假装主控判定它异常，走一遍自动回退的提示。release 包里恒为 false。
+/// 由这里的假数据回答（server 为 hk-entry.example.com、端口 50520 的节点上出现管理员的入口气泡；全是文档保留地址；
+/// 探测回包带固定的到出口延迟）；固定深圳入口 C 12 秒后假装主控判定它异常，走一遍自动回退的提示。release 包里恒为 false。
 const entryPickDemo = kDebugMode && bool.fromEnvironment('MEOWX_ENTRY_PICK_DEMO');
 
 String? _pinned;
@@ -77,16 +77,11 @@ Future<String?> entryPickDemoSend(Map<String, Object?> params) async {
       await Future<void>.delayed(const Duration(milliseconds: 600));
       return json.encode({
         'results': [
-          {'ip': '203.0.113.11', 'ms': 14},
-          {'ip': '203.0.113.12'},
-          if (!_cDown) {'ip': '198.51.100.7', 'ms': 9},
+          {'ip': '203.0.113.11', 'ms': 14, 'exitMs': 36},
+          {'ip': '203.0.113.12', 'exitMs': 55},
+          if (!_cDown) {'ip': '198.51.100.7', 'ms': 9, 'exitMs': 29},
         ],
       });
   }
   return null;
 }
-
-/// 主控拉取接口的到出口延迟（示例）。
-const entryPickDemoExit = {
-  7: {'203.0.113.11': 36, '203.0.113.12': 55, '198.51.100.7': 29},
-};

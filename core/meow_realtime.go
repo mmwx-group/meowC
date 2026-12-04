@@ -27,7 +27,7 @@ import (
 //   - 主控通知的素材（MeowX 仓库 Design/panel-notices.md）：内核回调（推送来的入口切换、带标题的消息）→ 推一条 meowPanelEvent 消息，
 //     文字、开关、节流与发系统通知都在 Dart（lib/meowx/state/panel_notices.dart）。界面不在时没人收，丢了就丢了：通知只说「刚发生的事」。
 //   - 管理员自选入口（MeowX 仓库 Design/entry-pick.md）：pin（把这台设备固定到链的某个入口）/ unpin（恢复跟随主控）/
-//     probe（本机直连测各健康候选的 TCP 建连耗时，2 秒超时）；固定的入口不可用时内核自动回退，经 meowPanelEvent
+//     probe（本机直连测各健康候选的 TCP 建连耗时，2 秒超时；同时经加密 RPC 向主控拉最新的到出口延迟，每项带 exitMs）；固定的入口不可用时内核自动回退，经 meowPanelEvent
 //     交来 kind = entry_pin_released 的事件（Dart 在 App 内提示，不发系统通知）。
 //   - 其余：status（各通道状态）/ entries（入口覆盖表，节点详情显示）/ note（刚拉过的订阅 rev）/ clear（退出登录清入口覆盖）/
 //     kick（换网；安卓由 VPN 服务的换网回调经 netreset 叫，不用 Dart）。
@@ -353,7 +353,7 @@ func handleMeowRealtime(paramsString string) string {
 	case "unpin":
 		return jsonString(map[string]any{"cleared": panelrt.ClearEntryPin(params.Source, params.ChainID)})
 	case "probe":
-		ctx, cancel := context.WithTimeout(context.Background(), panelrt.ProbeTimeout+time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), panelrt.ProbeBudget)
 		defer cancel()
 		results, err := panelrt.ProbeEntries(ctx, params.Source, params.ChainID)
 		if err != nil {

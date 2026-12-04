@@ -72,7 +72,7 @@ class _EntryOverrideDetail extends StatelessWidget {
 }
 
 /// 入口选择列表（管理员，规格 entry-pick.md §3）：跟随主控 + 入口组每个成员；打开时测一次本机到各入口的延迟，
-/// 并经主控拉取接口取最新的到出口延迟。只对这台设备的新连接生效。
+/// 内核同时经主控拉取接口取最新的到出口延迟。只对这台设备的新连接生效。
 class EntryPickPanel extends ConsumerStatefulWidget {
   const EntryPickPanel({super.key, required this.nodeName});
 
@@ -102,17 +102,12 @@ class _EntryPickPanelState extends ConsumerState<EntryPickPanel> {
     if (e == null || !e.pickable || _measuring) return;
     setState(() => _measuring = true);
     final round = ++_round;
-    final results = await Future.wait<Object?>([
-      ref.read(entryPickActionsProvider).probe(e),
-      ref.read(entryExitFetcherProvider)(e.source),
-    ]);
+    final probe = await ref.read(entryPickActionsProvider).probe(e);
     if (!mounted || round != _round) return;
-    final local = results[0] as Map<String, int?>?;
-    final exit = results[1] as Map<int, Map<String, int>>;
     setState(() {
       _measuring = false;
-      _local = local ?? const {};
-      _exit = exit[e.chainId] ?? _exit;
+      _local = probe?.local ?? const {};
+      if (probe != null && probe.exit.isNotEmpty) _exit = probe.exit;
     });
   }
 

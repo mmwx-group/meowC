@@ -367,10 +367,6 @@ class PanelClient {
     return null;
   }
 
-  /// 转发链入口的当前状态（入口即时切换的拉取接口 `GET /user/forward/entry-state`）：原样回内层 JSON。
-  /// 管理员账号的条目带 candidates（每台入口的健康与到出口延迟 exitMs，规格 entry-pick.md §1），打开入口气泡时取最新的 exitMs 用。
-  Future<Map<String, dynamic>> entryState(String token) => rpc('/user/forward/entry-state', method: 'GET', token: token);
-
   /// 用户登记的 po0 服务器列表（客户端 IP 加白目标）；没有时为空列表。未登录 / 出错抛 [PanelException]。
   Future<List<Po0Server>> po0Servers(String token) async {
     final r = await rpc('/user/po0-servers', method: 'GET', token: token);

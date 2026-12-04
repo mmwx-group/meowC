@@ -83,27 +83,6 @@ EntryLatencyTier _tier(int ms) => ms < 80
     ? EntryLatencyTier.mid
     : EntryLatencyTier.bad;
 
-/// 主控拉取接口 `GET /user/forward/entry-state` 的应答里各链候选的最新 exitMs：chainId → (IP → 毫秒)。
-/// 只有管理员连接的条目带 candidates；没有的链不在表里。
-Map<int, Map<String, int>> parseEntryStateExitMs(Object? body) {
-  final out = <int, Map<String, int>>{};
-  final entries = body is Map ? body['entries'] : null;
-  if (entries is! List) return out;
-  for (final e in entries) {
-    if (e is! Map) continue;
-    final chain = e['chainId'];
-    final id = chain is num ? chain.toInt() : int.tryParse('${chain ?? ''}');
-    final cands = e['candidates'];
-    if (id == null || id == 0 || cands is! List) continue;
-    final m = out.putIfAbsent(id, () => {});
-    for (final c in cands) {
-      final cand = EntryCandidate.tryParse(c);
-      if (cand?.exitMs != null) m[cand!.ip] = cand.exitMs!;
-    }
-  }
-  return out;
-}
-
 /// 内核交来的「入口固定已解除」事件（meowPanelEvent，kind = entry_pin_released）。
 class EntryPinReleased {
   const EntryPinReleased({

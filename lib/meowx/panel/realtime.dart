@@ -83,17 +83,32 @@ class CoreRealtime {
   Future<bool> unpin({required String source, required int chainId}) async =>
       (await _call({'op': 'unpin', 'source': source, 'chainId': chainId}))['cleared'] == true;
 
-  /// 本机直连测链 [chainId] 各健康候选的 TCP 建连耗时（内核里 2 秒超时、并发）：IP → 毫秒，超时为 null。
-  /// 内核报错（没有这条链 / 没有候选 / 不知道端口）回 null。
-  Future<Map<String, int?>?> probe({required String source, required int chainId}) async {
+  /// 本机直连测链 [chainId] 各健康候选的 TCP 建连耗时（内核里 2 秒超时、并发），同时内核经加密 RPC 向主控拉一次
+  /// 最新的到出口延迟（`GET /user/forward/entry-state`，拉不到用记录里的）。内核报错（没有这条链 / 没有候选 /
+  /// 不知道端口）回 null。
+  Future<EntryProbe?> probe({required String source, required int chainId}) async {
     final r = await _call({'op': 'probe', 'source': source, 'chainId': chainId});
     final list = r['results'];
     if (list is! List) return null;
-    return {
-      for (final it in list)
-        if (it is Map && it['ip'] is String) it['ip'] as String: (it['ms'] as num?)?.toInt(),
-    };
+    final local = <String, int?>{};
+    final exit = <String, int>{};
+    for (final it in list) {
+      if (it is! Map || it['ip'] is! String) continue;
+      final ip = it['ip'] as String;
+      local[ip] = (it['ms'] as num?)?.toInt();
+      final e = it['exitMs'];
+      if (e is num && e >= 0) exit[ip] = e.toInt();
+    }
+    return EntryProbe(local: local, exit: exit);
   }
+}
+
+/// 一次探测的结果：本机到各入口的 TCP 建连耗时（IP → 毫秒，超时为 null）与主控测的到出口延迟（IP → 毫秒，不知道的不在表里）。
+class EntryProbe {
+  const EntryProbe({this.local = const {}, this.exit = const {}});
+
+  final Map<String, int?> local;
+  final Map<String, int> exit;
 }
 
 /// 转发链入口组的一个成员（管理员连接才有，规格 entry-pick.md §1）。

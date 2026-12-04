@@ -93,9 +93,11 @@ void main() {
       expect(await core.unpin(source: 's', chainId: 7), isFalse);
     });
 
-    test('probe：ms 缺 = 超时；报错回 null', () async {
-      reply = '{"results":[{"ip":"203.0.113.11","ms":14},{"ip":"198.51.100.7"}]}';
-      expect(await core.probe(source: 's', chainId: 7), {'203.0.113.11': 14, '198.51.100.7': null});
+    test('probe：ms 缺 = 超时、exitMs 缺 = 不知道；报错回 null', () async {
+      reply = '{"results":[{"ip":"203.0.113.11","ms":14,"exitMs":40},{"ip":"198.51.100.7","exitMs":25},{"ip":"203.0.113.12","ms":20}]}';
+      final p = (await core.probe(source: 's', chainId: 7))!;
+      expect(p.local, {'203.0.113.11': 14, '198.51.100.7': null, '203.0.113.12': 20});
+      expect(p.exit, {'203.0.113.11': 40, '198.51.100.7': 25});
       expect(sent.single, {'op': 'probe', 'source': 's', 'chainId': 7});
       reply = '{"error":"没有这条转发链的入口记录"}';
       expect(await core.probe(source: 's', chainId: 7), isNull);
@@ -153,27 +155,6 @@ void main() {
       v = entryLatencyView(healthy: false, measuring: false, localMs: 5, exitMs: 5);
       expect((v.total, v.split, v.tier), ('异常', '主控判定不可用', EntryLatencyTier.unhealthy));
     });
-  });
-
-  test('拉取接口：各链候选的最新 exitMs', () {
-    final m = parseEntryStateExitMs({
-      'ready': true,
-      'entries': [
-        {
-          'server': 'hk',
-          'chainId': 7,
-          'ips': ['203.0.113.11'],
-          'candidates': [
-            {'ip': '203.0.113.11', 'healthy': true, 'exitMs': 40},
-            {'ip': '198.51.100.9', 'healthy': false},
-          ],
-        },
-        {'server': 'plain', 'chainId': 9, 'ips': ['192.0.2.1']},
-      ],
-    });
-    expect(m, {7: {'203.0.113.11': 40}});
-    expect(parseEntryStateExitMs(null), isEmpty);
-    expect(parseEntryStateExitMs({'entries': 'x'}), isEmpty);
   });
 
   group('入口固定已解除（内核事件 entry_pin_released）', () {

@@ -61,9 +61,13 @@ class _FakeActions implements EntryPickActions {
   }
 
   @override
-  Future<Map<String, int?>?> probe(EntryOverride e) async {
+  Future<EntryProbe?> probe(EntryOverride e) async {
     probes++;
-    return {'203.0.113.11': 14, '203.0.113.12': null, '198.51.100.7': 9};
+    // 内核顺带向主控拉到的到出口延迟：深圳 C 现在 29（记录里是 31）；香港 B 这次没拿到，用记录里的 52
+    return const EntryProbe(
+      local: {'203.0.113.11': 14, '203.0.113.12': null, '198.51.100.7': 9},
+      exit: {'203.0.113.11': 38, '198.51.100.7': 29},
+    );
   }
 }
 
@@ -73,8 +77,6 @@ class _FakeActions implements EntryPickActions {
     overrides: [
       nodeEntryOverrideProvider.overrideWith((ref, name) => ref.watch(_entry)),
       entryPickActionsProvider.overrideWith((ref) => actions),
-      // 主控拉取接口给了更新的到出口延迟：深圳 C 现在 29
-      entryExitFetcherProvider.overrideWithValue((source) async => {7: {'198.51.100.7': 29}}),
     ],
   );
   actions = _FakeActions(container);
