@@ -397,3 +397,12 @@
 - 其余在 `lib/meowx/`：页面标题行不再给按钮让位置（`windowControlsReserve` 等常量删掉），仍可拖动窗口；栏的底用 `MeowPageBackground`（与页面底同一套 token，跟着亮 / 暗与视觉主题）。
 - 测试：`test/meowx/pages/dashboard_page_test.dart`（缩小窗口、把电源键滚到列表顶边，电源键与最小化按钮各自只响应自己的点击；栏的底在亮 / 暗 × 三个视觉主题下都等于页面底）。
 
+## 2026-12-04 · Android：VPN 被系统收掉后能恢复、起停失败收干净、「休眠时暂停」缺省关（与 meowX-android 同一组改动）
+- 「休眠时暂停」（`dozeSuspend`）缺省从开改成关：`lib/models/config.dart` 的 `VpnProps` 与 `generated/config.freezed.dart` / `config.g.dart`（build_runner 结果，只改了这一个缺省值）。新装与没存过这一项的旧配置都按关、锁屏进 Doze 后保持连接；存过的偏好照旧。
+- `modules/SuspendModule.kt`：开着时也只在「屏幕关、设备进入 Doze、且 MeowX 没有被加进电池优化白名单」时才暂停；去掉 API 23 的版本判断（minSdk 26）。
+- 被杀后恢复：上面 2026-10-22 拣选的上游 `60c9862e` 做法（连上后对 `BettboxVpnService` 再 `startService`）换掉——TUN 一没 Android 就解绑 VpnService，START_STICKY 实际救不回来。现在 `VpnPlugin.kt` 连上后另起 `BettboxService` 作 started 服务（`startVpnCoreService`）；`services/BettboxService.kt` 的 `onStartCommand` 在被系统重启时按 quick 启动重新拉起服务引擎（正在停止或 VPN 权限已被收回时不拉起、`START_NOT_STICKY` 结束），`fairMemoryHelper` 挪到 `onBind` 注册，`onDestroy` 只在起过前台时 `stop()`。
+- `lib/main.dart`：quick 启动时没有当前订阅就把 VPN 停掉（以前直接 return，服务与通知留着）。
+- 起停失败收干净：启动途中发现 VPN 权限被收回、启动流程出错、拿不到 TUN，一律走 `handleStop` 并通知界面「启动失败」（以前只改状态；权限被收回时也不再弹授权框后自动重连）。
+- `handleStop` 去掉 `force` 参数（`VpnPlugin.kt`、`GlobalState.kt`、`plugins/ServicePlugin.kt` 的调用处跟着改）：按「正在停止」（`isStopping`）去重，每次都停掉 `BettboxService` 与 VPN 服务，并清掉智能停止标记。
+- 测试：`test/models/vpn_props_test.dart`（缺省、旧配置没有这一项、存过的值）。只编过 Kotlin（`./gradlew :app:compileDebugKotlin`），没在真机上验被杀后恢复。
+

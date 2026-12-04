@@ -215,6 +215,7 @@ Future<void> _service(List<String> flags) async {
         );
         final profileId = globalState.config.currentProfileId;
         if (profileId == null) {
+          await vpn?.stop();
           return;
         }
         final res = await clashLibHandler.quickStart(

@@ -568,23 +568,12 @@ data object VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         
         scope.launch {
             try {
-                if (options?.enable == true) {
-                    val prepareIntent = try {
-                        android.net.VpnService.prepare(BettboxApplication.getAppContext())
-                    } catch (e: Exception) {
-                        null
-                    }
-
-                    if (prepareIntent != null) {
-                        android.util.Log.w("VpnPlugin", "VPN permission required before start")
-                        GlobalState.updateRunState(RunState.STOP)
-                        withContext(Dispatchers.Main) {
-                            GlobalState.getCurrentAppPlugin()?.requestVpnPermission {
-                                handleStartService()
-                            }
-                        }
-                        return@launch
-                    }
+                if (options?.enable == true && android.net.VpnService.prepare(BettboxApplication.getAppContext()) != null) {
+                    // MeowX：授权检查之后、服务起来之前权限可能被收回：收干净并告诉界面启动失败
+                    android.util.Log.w("VpnPlugin", "VPN permission required before start")
+                    handleStop()
+                    ServicePlugin.notifyVpnStartFailed()
+                    return@launch
                 }
 
                 val currentOptions = options
@@ -609,7 +598,8 @@ data object VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 performStartCore(currentOptions, retry = true, notifyOnFailure = true)
             } catch (e: Exception) {
                 android.util.Log.e("VpnPlugin", "Fatal error in start flow: ${e.message}")
-                GlobalState.updateRunState(RunState.STOP)
+                handleStop()
+                ServicePlugin.notifyVpnStartFailed()
             }
         }
     }
@@ -640,7 +630,7 @@ data object VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
 
         if (fd == null || (currentOptions.enable && fd <= 0)) {
             android.util.Log.e("VpnPlugin", "VPN start failed after all attempts")
-            GlobalState.runLock.withLock { GlobalState.updateRunState(RunState.STOP) }
+            handleStop()
             if (notifyOnFailure) {
                 ServicePlugin.notifyVpnStartFailed()
             }
@@ -668,7 +658,7 @@ data object VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             }
             scope.launch {
                 startForeground()
-                startStickyService()
+                startVpnCoreService()
             }
             if (currentOptions.dozeSuspend) {
                 suspendModule?.uninstall()
@@ -679,18 +669,16 @@ data object VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         onUpdateNetwork()
     }
 
-    // 上游 Bettbox 60c9862e：VPN 服务原来只有 bindService，START_STICKY 不生效——进程被系统（如三星省电）杀掉后
-    // 不会被拉起。这里再 startService 一次，让它成为 started 服务；被杀后系统重启它，onCreate 里 initServiceEngine 会重连。
-    // stop() 里的 stopSelf() 照旧结束它。
-    private fun startStickyService() {
+    private fun startVpnCoreService() {
         GlobalState.runLock.withLock {
-            if (GlobalState.currentRunState != RunState.START) return
-            if (bettBoxService !is BettboxVpnService) return
+            if (GlobalState.currentRunState != RunState.START || bettBoxService !is BettboxVpnService) return
             val context = BettboxApplication.getAppContext()
+            // MeowX：TUN 一没 Android 就解绑 VpnService，对它 START_STICKY 救不回来；另起 BettboxService 作 started 服务，
+            // 被系统杀掉后由它按 quick 启动把连接恢复（见 BettboxService.onStartCommand、CHANGES-FROM-BETTBOX 2026-12-04）
             runCatching {
-                context.startService(Intent(context, BettboxVpnService::class.java))
+                context.startService(Intent(context, BettboxService::class.java))
             }.onFailure {
-                android.util.Log.w("VpnPlugin", "startService error: ${it.message}")
+                android.util.Log.w("VpnPlugin", "Could not start VPN core service", it)
             }
         }
     }
@@ -736,20 +724,21 @@ data object VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         ""
     }
 
-    fun handleStop(force: Boolean = false) {
+    fun handleStop() {
         val serviceRef: BaseServiceInterface?
         val wasBound: Boolean
-        val shouldForceStop: Boolean
         GlobalState.runLock.withLock {
-            if (!force && GlobalState.currentRunState == RunState.STOP) return
+            if (GlobalState.isStopping) return
             GlobalState.updateIsStopping(true)
+            GlobalState.isSmartStopped = false
             GlobalState.updateRunState(RunState.STOP)
             ServicePlugin.notifyRunStateChanged(RunState.STOP)
             serviceRef = bettBoxService
             wasBound = isBind
-            shouldForceStop = force || bettBoxService == null
         }
 
+        val context = BettboxApplication.getAppContext()
+        context.stopService(Intent(context, BettboxService::class.java))
         suspendModule?.uninstall()
         suspendModule = null
         Core.stopTun()
@@ -765,11 +754,7 @@ data object VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             android.util.Log.e("VpnPlugin", "unbindService error: ${it.message}")
         }
 
-        val context = BettboxApplication.getAppContext()
-        if (shouldForceStop) {
-            context.stopService(Intent(context, BettboxVpnService::class.java))
-            context.stopService(Intent(context, BettboxService::class.java))
-        }
+        context.stopService(Intent(context, BettboxVpnService::class.java))
 
         runCatching {
             context.getSystemService<android.app.NotificationManager>()

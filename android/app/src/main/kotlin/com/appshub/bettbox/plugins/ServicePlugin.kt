@@ -60,7 +60,7 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         when (call.method) {
             "startVpn" -> handleStartVpn(call, result)
             "stopVpn" -> {
-                VpnPlugin.handleStop(force = true)
+                VpnPlugin.handleStop()
                 result.success(true)
             }
             "smartStop" -> {

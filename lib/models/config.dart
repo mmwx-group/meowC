@@ -256,7 +256,7 @@ abstract class VpnProps with _$VpnProps {
     @Default(false) bool systemProxy,
     @Default(false) bool allowBypass,
     @Default(true) bool bypassPrivateRoute,
-    @Default(true) bool dozeSuspend,
+    @Default(false) bool dozeSuspend,
     @Default(false) bool smartAutoStop,
     @Default('') String smartAutoStopNetworks,
     @Default(false) bool storeFix,

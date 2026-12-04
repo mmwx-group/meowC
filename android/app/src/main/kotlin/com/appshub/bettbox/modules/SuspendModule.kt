@@ -4,7 +4,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -25,12 +24,11 @@ class SuspendModule(private val context: Context) {
 
     private val powerManager: PowerManager? by lazy { context.getSystemService<PowerManager>() }
 
-    private val isScreenOn: Boolean get() = powerManager?.isInteractive ?: true
-
-    private val isDeviceIdleMode: Boolean
-        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && powerManager?.isDeviceIdleMode == true
-
-    private val shouldSuspend: Boolean get() = !isScreenOn && isDeviceIdleMode
+    private val shouldSuspend: Boolean
+        get() = powerManager?.let { power ->
+            !power.isInteractive && power.isDeviceIdleMode &&
+                !power.isIgnoringBatteryOptimizations(context.packageName)
+        } == true
 
     private fun resume() {
         handler.removeCallbacks(suspendRunnable)
@@ -72,9 +70,7 @@ class SuspendModule(private val context: Context) {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_USER_PRESENT)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                addAction(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED)
-            }
+            addAction(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED)
         }
         context.registerReceiver(receiver, filter)
         updateSuspendState()

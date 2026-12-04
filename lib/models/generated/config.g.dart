@@ -260,7 +260,7 @@ _VpnProps _$VpnPropsFromJson(Map<String, dynamic> json) => _VpnProps(
   systemProxy: json['systemProxy'] as bool? ?? false,
   allowBypass: json['allowBypass'] as bool? ?? false,
   bypassPrivateRoute: json['bypassPrivateRoute'] as bool? ?? true,
-  dozeSuspend: json['dozeSuspend'] as bool? ?? true,
+  dozeSuspend: json['dozeSuspend'] as bool? ?? false,
   smartAutoStop: json['smartAutoStop'] as bool? ?? false,
   smartAutoStopNetworks: json['smartAutoStopNetworks'] as String? ?? '',
   storeFix: json['storeFix'] as bool? ?? false,
