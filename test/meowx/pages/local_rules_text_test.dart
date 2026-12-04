@@ -94,6 +94,9 @@ final _entries = <_Entry>[
   _e1('localRulesCurrentSubscription', 'name', (t, a) => t.currentSubscription(a)),
   _e1('localRulesTemplateNamed', 'name', (t, a) => t.templateNamed(a)),
   _e0('localRulesTemplate', (t) => t.template),
+  _e1('localRulesAlsoAffects', 'names', (t, a) => t.alsoAffectsTitle(a)),
+  _e0('localRulesAlsoAffectsNote', (t) => t.alsoAffectsNote),
+  _e0('localRulesNameSeparator', (t) => t.nameSeparator),
   _e0('localRulesThisSync', (t) => t.thisSync),
   _e0('localRulesCountAdd', (t) => t.countAdd),
   _e0('localRulesCountUpdate', (t) => t.countUpdate),
@@ -209,6 +212,7 @@ void main() {
       'You’re an admin and this subscription is linked to this template: every subscription using it gets these rules. '
       '(1 not written to the template: their groups aren’t in it)',
     );
+    expect(en.alsoAffects(const LocalRulesReply(alsoAffects: ['Joint test', 'B'])), 'Also affects: Joint test, B');
   });
 
   group('由值拼出来的句子（简体）', () {
@@ -290,6 +294,11 @@ void main() {
       );
       expect(zh.templateNote(templateOnly), '规则只写进这个模板：用它的订阅都会带上这些规则');
       expect(zh.doneSummary(templateOnly), '新增 1 · 更新 0 · 写进了模板 base.yaml');
+
+      expect(zh.alsoAffects(templateOnly), isNull); // 没有 also_affects 时不出那一行
+      const shared = LocalRulesReply(success: true, subscriptionOk: true, alsoAffects: ['本地规则联测', 'B']);
+      expect(zh.alsoAffects(shared), '同时影响：本地规则联测、B');
+      expect(zh.alsoAffectsNote, '这组规则在主控上按账号存一份，这些订阅也挂着它，会一起更新');
 
       expect(
         zh.outcome(const LocalRulesItem(id: 'domain:a', status: LocalRulesItemStatus.ok, line: 'DOMAIN,a,AI', target: 'AI')),

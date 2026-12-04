@@ -99,6 +99,7 @@ class _LocalRulesSyncPageState extends ConsumerState<LocalRulesSyncPage> {
             _Destination(ok: true, title: t.templateNamed(reply.templateFilename), reason: t.templateNote(reply))
           else if (reply.templateReason.isNotEmpty)
             _Destination(ok: false, title: t.template, reason: reply.templateReason),
+          if (t.alsoAffects(reply) case final title?) _Destination(ok: true, title: title, reason: t.alsoAffectsNote),
         ],
       ),
       // 几个数用紧凑行，免得一屏只看得到计数

@@ -110,6 +110,9 @@ class LocalRulesText {
   String currentSubscription(String name) => _l?.localRulesCurrentSubscription(name) ?? '当前订阅「$name」';
   String templateNamed(String name) => _l?.localRulesTemplateNamed(name) ?? '模板 $name';
   String get template => _l?.localRulesTemplate ?? '模板';
+  String alsoAffectsTitle(String names) => _l?.localRulesAlsoAffects(names) ?? '同时影响：$names';
+  String get alsoAffectsNote => _l?.localRulesAlsoAffectsNote ?? '这组规则在主控上按账号存一份，这些订阅也挂着它，会一起更新';
+  String get nameSeparator => _l?.localRulesNameSeparator ?? '、';
   String get thisSync => _l?.localRulesThisSync ?? '这次同步';
   String get countAdd => _l?.localRulesCountAdd ?? '新增';
   String get countUpdate => _l?.localRulesCountUpdate ?? '更新去向';
@@ -198,6 +201,10 @@ class LocalRulesText {
     if (reply.templateOnly) return templateOnlyNote;
     return reply.templateSkipped > 0 ? templateAdminNoteSkipped('${reply.templateSkipped}') : templateAdminNote;
   }
+
+  /// 「同时影响：A、B」：主控上这组规则那一行还挂着的别的订阅；没有时为 null
+  String? alsoAffects(LocalRulesReply reply) =>
+      reply.alsoAffects.isEmpty ? null : alsoAffectsTitle(reply.alsoAffects.join(nameSeparator));
 
   String confirmTitle(LocalRulesReply reply) {
     if (!reply.canWrite) return cantSync;

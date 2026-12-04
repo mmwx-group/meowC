@@ -696,13 +696,18 @@ void main() {
     const meow = MeowSettings(customRules: rules);
     final syncedA = const LocalRulesSyncState().marking(synced: ['domain:a.example'], rules: rules, scope: _target.scope);
 
-    Map<String, dynamic> preview({bool main = false, bool templateOnly = false}) => {
+    Map<String, dynamic> preview({bool main = false, bool templateOnly = false, bool alsoAffects = false}) => {
       'success': true,
       'subscription': templateOnly
           ? {'ok': false, 'name': '全部节点', 'reason': '这份订阅没有绑定套餐,规则只写进它用的模板'}
           : {'ok': true, 'name': 'Pro', 'reason': ''},
       'template': {'write': true, 'filename': 'default.yaml', 'reason': ''},
       if (templateOnly) 'template_only': true,
+      if (alsoAffects)
+        'also_affects': [
+          {'sub_key': 'pkg:52', 'name': '本地规则联测'},
+          {'sub_key': 'pkg:53', 'name': ''},
+        ],
       'main_group': '节点选择',
       'groups': ['节点选择', 'AI'],
       'rules': [
@@ -836,6 +841,21 @@ void main() {
       expect(find.text('规则只写进这个模板：用它的订阅都会带上这些规则'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('同步 1 条到主控'), 200, scrollable: find.byType(Scrollable).last);
       expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, '同步 1 条到主控')).onPressed, isNotNull);
+    });
+
+    testWidgets('主控说这组规则还挂在别的订阅上：「写到哪里」多一行「同时影响」', (tester) async {
+      final panel = _Panel()..reply = (_, _) => (status: 200, body: preview(alsoAffects: true));
+      await _pump(tester, LocalRulesSyncPage(rules: rules), meow: meow, availability: (target: _target, reason: null), panel: panel);
+      await tester.pumpAndSettle();
+      expect(find.text('同时影响：本地规则联测、pkg:53'), findsOneWidget);
+      expect(find.text('这组规则在主控上按账号存一份，这些订阅也挂着它，会一起更新'), findsOneWidget);
+    });
+
+    testWidgets('旧主控不带 also_affects：没有「同时影响」那一行', (tester) async {
+      final panel = _Panel()..reply = (_, _) => (status: 200, body: preview());
+      await _pump(tester, LocalRulesSyncPage(rules: rules), meow: meow, availability: (target: _target, reason: null), panel: panel);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('同时影响'), findsNothing);
     });
 
     testWidgets('不能写 / 没有改动时确认按钮不可点；主控太旧、出错时写原因、可重试', (tester) async {

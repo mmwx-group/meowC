@@ -153,6 +153,7 @@ class LocalRulesReply {
     this.rules = const [],
     this.counts = const LocalRulesCounts(),
     this.synced = const [],
+    this.alsoAffects = const [],
   });
 
   final bool success;
@@ -178,6 +179,10 @@ class LocalRulesReply {
   /// sync 才有：这次生效的规则 id
   final List<String> synced;
 
+  /// 主控上这组规则按账号存一行，这一行除了当前订阅还挂在这些订阅上，同步会一起改到它们（订阅名，没有名字用 sub_key）。
+  /// 旧主控不带 `also_affects`，为空
+  final List<String> alsoAffects;
+
   /// 这次有地方可写：订阅写得了，或者只写模板且模板写得了
   bool get canWrite => subscriptionOk || (templateOnly && templateWrite);
 
@@ -195,6 +200,7 @@ class LocalRulesReply {
     final rules = obj['rules'];
     final synced = obj['synced'];
     final groups = obj['groups'];
+    final alsoAffects = obj['also_affects'];
     return LocalRulesReply(
       success: obj['success'] == true,
       error: _nonEmpty(obj['error']),
@@ -242,6 +248,11 @@ class LocalRulesReply {
       synced: [
         if (synced is List)
           for (final item in synced) ?localRuleIdFromWire(item),
+      ],
+      alsoAffects: [
+        if (alsoAffects is List)
+          for (final item in alsoAffects)
+            if (item is Map) ?(_nonEmpty(item['name']) ?? _nonEmpty(item['sub_key'])),
       ],
     );
   }

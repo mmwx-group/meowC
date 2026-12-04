@@ -171,6 +171,20 @@ void main() {
       expect(reply.rules[0].line, 'DOMAIN-SUFFIX,openai.com,AI');
       expect(reply.counts, const LocalRulesCounts(add: 2, remoteTotal: 2));
       expect(reply.synced, ['suffix:openai.com', 'domain:a.example']);
+      expect(reply.alsoAffects, isEmpty); // 旧主控不带 also_affects
+    });
+
+    test('主控应答带 also_affects：这组规则还挂在别的订阅上，取订阅名，没有名字用 sub_key，不认识的条目丢掉', () {
+      final reply = LocalRulesReply.parse(
+        json.decode(
+          r'{"success":true,"subscription":{"ok":true,"name":"A","reason":""},"template":{"write":false,"filename":"","reason":""},"main_group":"节点选择","groups":["节点选择"],"rules":[{"match":"domain","value":"a.example","status":"ok","target":"DIRECT","line":"DOMAIN,a.example,DIRECT"}],"counts":{"add":1,"update":0,"unchanged":0,"skip":0,"remove":0,"remote_total":1},"also_affects":[{"sub_key":"pkg:52","name":"本地规则联测"},{"sub_key":"pkg:53","name":""},{"sub_key":"pkg:54"},{"name":"B"},{},"pkg:55"]}',
+        ),
+      )!;
+      expect(reply.alsoAffects, ['本地规则联测', 'pkg:53', 'pkg:54', 'B']);
+      expect(reply.canWrite, isTrue);
+
+      final none = LocalRulesReply.parse(json.decode('{"success":true,"subscription":{"ok":true,"name":"A"},"also_affects":"pkg:52"}'))!;
+      expect(none.alsoAffects, isEmpty); // 不是列表按没有算
     });
 
     test('主控真实应答：指定的组主控那份里没有', () {

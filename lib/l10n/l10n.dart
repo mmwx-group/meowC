@@ -7314,6 +7314,36 @@ class AppLocalizations {
     );
   }
 
+  /// `Also affects: {names}`
+  String localRulesAlsoAffects(Object names) {
+    return Intl.message(
+      'Also affects: $names',
+      name: 'localRulesAlsoAffects',
+      desc: '',
+      args: [names],
+    );
+  }
+
+  /// `Your rules are stored once per account on the panel; these subscriptions use them too and will update together`
+  String get localRulesAlsoAffectsNote {
+    return Intl.message(
+      'Your rules are stored once per account on the panel; these subscriptions use them too and will update together',
+      name: 'localRulesAlsoAffectsNote',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `, `
+  String get localRulesNameSeparator {
+    return Intl.message(
+      ', ',
+      name: 'localRulesNameSeparator',
+      desc: '',
+      args: [],
+    );
+  }
+
   /// `This Sync`
   String get localRulesThisSync {
     return Intl.message(
