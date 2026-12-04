@@ -22,6 +22,15 @@ class MeowSetting extends AutoDisposeNotifier<MeowSettings> with AutoDisposeNoti
   }
 }
 
+/// 「统一延迟」开关改了之后「测速方式」该是什么：两者是同一件事（HTTPS 延迟 = unified-delay 开，真连接 = 关），
+/// 启动时按测速方式对齐 unified-delay（meow_root.dart `_ensureDirect`），只改开关不改测速方式的话下次启动又被改回去。
+/// TCPing 不看 unified-delay，保持不动（返回 null = 不用改）。
+LatencyMode? latencyModeForUnifiedDelay(LatencyMode current, bool unifiedDelay) {
+  if (current == LatencyMode.tcping) return null;
+  final next = unifiedDelay ? LatencyMode.url : LatencyMode.urlFull;
+  return next == current ? null : next;
+}
+
 final meowSettingProvider = AutoDisposeNotifierProvider<MeowSetting, MeowSettings>(MeowSetting.new);
 
 /// 外观（主题色 / 跟随系统取色）：两份主题按它定种子色（application.dart）。只在这两项变了才通知，改别的设置不会让整棵树换主题。

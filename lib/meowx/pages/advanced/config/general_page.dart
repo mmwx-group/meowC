@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../theme/tokens.dart';
+import '../../../state/meow_settings.dart';
 import '../../me/me_kit.dart';
 import 'config_kit.dart';
 
@@ -251,7 +252,15 @@ class _UnifiedDelayRow extends ConsumerWidget {
       label: '统一延迟',
       subtitle: '去除握手解析等额外延迟',
       value: unifiedDelay,
-      onChanged: (v) => _patch(ref).updateState((s) => s.copyWith(unifiedDelay: v)),
+      onChanged: (v) {
+        _patch(ref).updateState((s) => s.copyWith(unifiedDelay: v));
+        // 「测速方式」跟着改，否则下次启动按测速方式又把它改回去（见 latencyModeForUnifiedDelay）
+        final next = latencyModeForUnifiedDelay(ref.read(meowSettingProvider).latencyMode, v);
+        if (next != null) {
+          ref.read(meowSettingProvider.notifier).updateState((s) => s.copyWith(latencyMode: next));
+          ref.read(delayDataSourceProvider.notifier).value = {};   // 两种口径不同，旧值作废
+        }
+      },
     );
   }
 }
