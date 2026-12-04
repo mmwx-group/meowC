@@ -33,8 +33,8 @@ if [[ "${2:-}" == "--display" ]]; then
   timeout 20 xdg-open "clash://install-config?url=https%3A%2F%2Fexample.com%2Fsmoke.yaml" > "$OUT/$TAG-forward.log" 2>&1 \
     || fail "转交深链的进程没正常退出" "$OUT/$TAG-forward.log"
   sleep 2
-  # 「同意」按钮：1440×900 的屏上窗口居中、对话框在正中，按钮在中心右下 (+121, +77)
-  xdotool mousemove 841 527 click 1
+  # 「同意」按钮：1440×900 的屏上窗口居中、对话框在正中（窗口顶上多了一条 40px 的窗口栏，整体下移 20），按钮在中心右下 (+121, +97)
+  xdotool mousemove 841 547 click 1
   sleep 5
   import -window root "$OUT/$TAG-link.png"
   grep -q "onAppLink: clash://install-config" "$OUT/$TAG-run.log" \
@@ -50,7 +50,7 @@ if [[ "${2:-}" == "--display" ]]; then
   sleep 30
   # 上一步点的「同意」要是没来得及落盘，这里又停在免责声明上：再点一次
   if ! grep -q "launchLink:" "$OUT/$TAG-cold.log"; then
-    xdotool mousemove 841 527 click 1
+    xdotool mousemove 841 547 click 1
     sleep 5
   fi
   import -window root "$OUT/$TAG-cold.png"
