@@ -259,6 +259,13 @@ func handleAction(action *Action, result ActionResult) {
 			result.success(value)
 		})
 		return
+	case meowPanelFirewallReportMethod:
+		address, _ := action.Data.(string)
+		go func() {
+			statuses, _ := json.Marshal(meowPanelFirewallReport(address))
+			result.success(string(statuses))
+		}()
+		return
 	case meowSpeedTestStartMethod:
 		// 回空串 = 已开始，否则是没能开始的原因
 		result.success(handleMeowSpeedTestStart(action.Data.(string)))

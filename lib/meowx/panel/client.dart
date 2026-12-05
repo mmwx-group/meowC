@@ -12,6 +12,8 @@ import 'crypto.dart';
 import 'models.dart';
 import 'po0.dart';
 
+typedef PanelFirewallTarget = ({Uri url, bool enabled});
+
 /// 妙妙屋X 主控客户端：证书拉取 / 缓存 / 验签 + 加密 RPC。
 /// 自带直连 HttpClient（不走 Bettbox 全局 HttpOverrides 的本地代理，避免 Windows 系统代理模式下成环）。
 class PanelClient {
@@ -365,6 +367,29 @@ class PanelClient {
       if (r['success'] == true && grant is String && grant.isNotEmpty) return grant;
     } catch (_) {}
     return null;
+  }
+
+  /// 主控下发的上报地址与开关状态。连接节点失败时仍需使用关闭状态下的地址。
+  Future<PanelFirewallTarget?> firewallReportTarget(String token) async {
+    final reply = await rpc('/user/firewall-token', method: 'GET', token: token);
+    final address = reply['report_url'];
+    if (reply['success'] != true || address is! String) {
+      return null;
+    }
+    final uri = Uri.tryParse(address);
+    if (uri == null || !['https', 'http'].contains(uri.scheme) ||
+        uri.host.isEmpty || uri.userInfo.isNotEmpty || uri.hasQuery || uri.hasFragment) {
+      return null;
+    }
+    final segments = uri.pathSegments;
+    if (segments.length < 4 ||
+        segments[segments.length - 4] != 'api' ||
+        segments[segments.length - 3] != 'fw' ||
+        segments[segments.length - 2].isEmpty ||
+        segments.last != 'add') {
+      return null;
+    }
+    return (url: uri, enabled: reply['enabled'] != false);
   }
 
   /// 用户登记的 po0 服务器列表（客户端 IP 加白目标）；没有时为空列表。未登录 / 出错抛 [PanelException]。

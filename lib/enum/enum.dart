@@ -261,6 +261,9 @@ enum ActionMethod {
   /// MeowX：po0 客户端 IP 加白上报（核心直连 POST）
   meowPo0Report,
 
+  /// 主控白名单上报（按 IPv4、IPv6 分别直连，返回两个状态码）。
+  meowPanelFirewallReport,
+
   /// MeowX：网络测速（经选定节点直连测速服务器，见 core/meow_speedtest.go）
   meowSpeedTestStart,
   meowSpeedTestStatus,

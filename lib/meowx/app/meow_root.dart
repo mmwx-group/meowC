@@ -28,6 +28,7 @@ import '../state/home_widget.dart';
 import '../state/mesh.dart';
 import '../state/mesh_path_reporter.dart';
 import '../state/meow_settings.dart';
+import '../state/panel_firewall_reporter.dart';
 import '../state/po0_reporter.dart';
 import '../state/mesh_demo.dart';
 import '../state/whitelist_demo.dart';
@@ -88,6 +89,7 @@ class _MeowRootState extends ConsumerState<MeowRoot> {
     if (system.isAndroid) MeowHaptics.androidSdk = globalState.appState.version;
     // 主控实时通道（入口即时切换 + 订阅自动更新）：通道在内核里，这里建出 Dart 一侧的同步（要连哪些主控、订阅待更新队列）
     ref.read(realtimeSyncProvider);
+    ref.read(panelFirewallReporterProvider);
     // 管理员自选入口：固定的入口被主控判定不可用、自动回退时在 App 内提示（不发系统通知）
     ref.read(entryPinAlertsProvider).presenter = showEntryPinReleased;
     // po0 加白：以设置开关为准。开着 → 启动（核心 init 完）/ 登录后拉列表并立刻上报；开关刚打开、登录 / 登出、

@@ -581,7 +581,7 @@ func TestMeowAkileExitIPLive(t *testing.T) {
 		t.Skip("设 MEOW_AKILE_LIVE_IP=1 才跑")
 	}
 	for _, ep := range meowAkileIPEndpoints {
-		ip, err := meowAkileAskIP(context.Background(), meowAkileHTTPClient(nil, "tcp4", meowAkileIPTimeout), ep)
+		ip, err := meowAkileAskIP(context.Background(), meowReportHTTPClient(nil, "tcp4", meowAkileIPTimeout), ep)
 		t.Logf("%s → %q %v", ep.URL, ip, err)
 	}
 	ip, err := meowAkileExitIP(context.Background())

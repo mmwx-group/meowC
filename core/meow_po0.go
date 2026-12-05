@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"io"
 	"net"
@@ -56,6 +57,25 @@ func meowPo0Client() *http.Client {
 				return dialer.DialContext(ctx, network, addr, opts...)
 			},
 			TLSClientConfig:   &tls.Config{InsecureSkipVerify: true},
+			DisableKeepAlives: true,
+		},
+	}
+}
+
+// meowReportHTTPClient：mihomo 直连 dialer（同 po0 / GGY），network = "tcp4" 时只按 IPv4 连。
+func meowReportHTTPClient(roots *x509.CertPool, network string, timeout time.Duration) *http.Client {
+	return &http.Client{
+		Timeout: timeout,
+		Transport: &http.Transport{
+			Proxy: nil, // 不读环境变量里的代理
+			DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
+				directResolver := resolver.DirectHostResolver
+				if directResolver == nil {
+					directResolver = resolver.SystemResolver
+				}
+				return dialer.DialContext(ctx, network, addr, dialer.WithResolver(directResolver))
+			},
+			TLSClientConfig:   &tls.Config{RootCAs: roots},
 			DisableKeepAlives: true,
 		},
 	}
@@ -133,4 +153,22 @@ func handleMeowPo0Report(paramsString string, fn func(string)) {
 		}
 		fn(string(data))
 	}()
+}
+
+// The report URL contains a credential. Return only status codes and never
+// follow redirects. Each address family reports its own physical exit address.
+func meowPanelFirewallReport(address string) [2]int {
+	var statuses [2]int
+	var wg sync.WaitGroup
+	for i, network := range []string{"tcp4", "tcp6"} {
+		wg.Add(1)
+		go func(i int, network string) {
+			defer wg.Done()
+			client := meowReportHTTPClient(nil, network, meowPo0Timeout)
+			client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+			statuses[i] = meowPo0ReportOne(client, address).Status
+		}(i, network)
+	}
+	wg.Wait()
+	return statuses
 }

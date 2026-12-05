@@ -3,13 +3,11 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -20,8 +18,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/metacubex/mihomo/component/ca"
-	"github.com/metacubex/mihomo/component/dialer"
-	"github.com/metacubex/mihomo/component/resolver"
 	"github.com/metacubex/mihomo/log"
 )
 
@@ -378,25 +374,6 @@ func meowAkileExtractIP(ep meowAkileIPEndpoint, body string) (string, error) {
 	return "", fmt.Errorf("不是公网 IPv4：%s", meowAkileClip(candidate))
 }
 
-// meowAkileHTTPClient：mihomo 直连 dialer（同 po0 / GGY），network = "tcp4" 时只按 IPv4 连。
-func meowAkileHTTPClient(roots *x509.CertPool, network string, timeout time.Duration) *http.Client {
-	return &http.Client{
-		Timeout: timeout,
-		Transport: &http.Transport{
-			Proxy: nil, // 不读环境变量里的代理
-			DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
-				opts := []dialer.Option{}
-				if resolver.DirectHostResolver != nil {
-					opts = append(opts, dialer.WithResolver(resolver.DirectHostResolver))
-				}
-				return dialer.DialContext(ctx, network, addr, opts...)
-			},
-			TLSClientConfig:   &tls.Config{RootCAs: roots},
-			DisableKeepAlives: true,
-		},
-	}
-}
-
 func meowAkileAskIP(ctx context.Context, client *http.Client, ep meowAkileIPEndpoint) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ep.URL, nil)
 	if err != nil {
@@ -429,7 +406,7 @@ func meowAkileExitIP(ctx context.Context) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, meowAkileIPTimeout)
 	defer cancel()
-	client := meowAkileHTTPClient(nil, "tcp4", meowAkileIPTimeout)
+	client := meowReportHTTPClient(nil, "tcp4", meowAkileIPTimeout)
 	type answer struct {
 		i   int
 		ip  string
@@ -573,7 +550,7 @@ func meowAkilePut(ctx context.Context, client *http.Client, key string, ruleID i
 }
 
 func meowAkileRules(ctx context.Context, p meowAkileParams) meowAkileRulesResult {
-	client := meowAkileHTTPClient(meowAkileRoots(), "tcp", meowAkileTimeout)
+	client := meowReportHTTPClient(meowAkileRoots(), "tcp", meowAkileTimeout)
 	return meowAkileFetchRules(ctx, client, p.Key, p.Port)
 }
 
@@ -601,7 +578,7 @@ func meowAkileReport(ctx context.Context, p meowAkileParams) meowAkileReportResu
 		return res
 	}
 	res.IP = ip
-	client := meowAkileHTTPClient(meowAkileRoots(), "tcp", meowAkileTimeout)
+	client := meowReportHTTPClient(meowAkileRoots(), "tcp", meowAkileTimeout)
 	var abort *meowAkileNodeResult
 	for _, n := range nodes {
 		if p.Timer && n.SkipIP != "" && n.SkipIP == ip {
