@@ -343,6 +343,23 @@ void main() {
     final powerButton = find.byType(M3PowerButton).first;
     final minimize = find.descendant(of: header, matching: find.byIcon(Icons.remove_rounded));
     final bounds = tester.getRect(header);
+    final layout = find.byTooltip('首页卡片');
+    final layoutBounds = tester.getRect(layout);
+    final title = find.text('首页');
+    final refresh = find.byTooltip('重新查询出口 IP');
+    final titleBounds = tester.getRect(title);
+    expect(titleBounds.center.dy, closeTo(bounds.center.dy, 0.1));
+    expect(tester.getCenter(refresh).dy, closeTo(bounds.center.dy, 0.1));
+    expect(titleBounds.right, lessThanOrEqualTo(tester.getTopLeft(refresh).dx));
+    expect(tester.getTopRight(refresh).dx, lessThan(tester.getTopLeft(layout).dx));
+    expect(layoutBounds.center.dy, closeTo(bounds.center.dy, 0.1));
+    for (final button in [refresh, layout]) {
+      final face = tester.getRect(button);
+      expect(face.size, const Size.square(36));
+      expect(face.top - bounds.top, greaterThanOrEqualTo(6));
+      expect(bounds.bottom - face.bottom, greaterThanOrEqualTo(6));
+    }
+    expect(bounds.left - layoutBounds.right, closeTo(10, 0.1));
     expect(tester.getRect(viewport).top, greaterThanOrEqualTo(bounds.bottom));
 
     // 把电源键滚到列表顶边，复现它最靠近最小化 / 最大化按钮的位置。
@@ -351,7 +368,9 @@ void main() {
     await tester.pump();
     expect(scroll.pixels, greaterThan(0));
     expect(tester.getRect(header), bounds);
-    // 电源键贴着列表顶边、在窗口栏下面（窗口按钮 32 高，在 40 高的栏里竖直居中）
+    expect(tester.getRect(layout), layoutBounds);
+    expect(tester.getRect(title), titleBounds);
+    // 电源键贴着列表顶边、在窗口栏下面
     expect(tester.getRect(powerButton).top, closeTo(tester.getRect(viewport).top, 0.1));
     expect(tester.getRect(powerButton).top, greaterThanOrEqualTo(bounds.bottom));
     await tester.tap(powerButton);

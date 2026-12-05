@@ -211,13 +211,14 @@ class WindowHeaderContainer extends StatelessWidget {
   final Widget child;
 
   final bool desktopControls;
+  final bool inlineToolbar;
 
-  const WindowHeaderContainer({super.key, required this.child, required this.desktopControls});
+  const WindowHeaderContainer({super.key, required this.child, required this.desktopControls, this.inlineToolbar = true});
 
   @override
   Widget build(BuildContext context) {
     if (desktopControls) {
-      return DesktopWindowFrame(controls: const WindowHeader(controlsOnly: true), child: child);
+      return DesktopWindowFrame(controls: const WindowHeader(controlsOnly: true), inlineToolbar: inlineToolbar, child: child);
     }
     return Consumer(
       builder: (_, ref, child) {
@@ -559,7 +560,7 @@ class _DesktopWindowButtonState extends State<_DesktopWindowButton> {
           onTap: widget.onPressed,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 120),
-            width: 36,
+            width: desktopWindowButtonWidth - 2,
             height: 32,
             alignment: Alignment.center,
             decoration: BoxDecoration(

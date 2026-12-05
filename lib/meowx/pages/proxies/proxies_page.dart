@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/meow_tab.dart';
 import '../../app/strings.dart';
+import '../../app/window_controls.dart';
 import '../../panel/account.dart';
 import '../../state/format.dart';
 import '../../state/log_source.dart';
@@ -370,35 +371,31 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage> with TickerProviderSt
 
   Widget _buildNodes(BuildContext context) {
     final twoPane = ref.watch(isTwoPaneProvider);
+    final size = ref.watch(meowSettingProvider.select((s) => s.nodeCardSize));
+    final layoutButton = Builder(
+      builder: (anchor) => RoundGlassButton(
+        icon: switch (size) {
+          NodeCardSize.compact => Icons.apps_rounded,
+          NodeCardSize.standard => Icons.grid_view_rounded,
+          NodeCardSize.large => Icons.view_agenda_rounded,
+        },
+        tooltip: S.nodeView,
+        onTap: () => _showViewOptions(anchor, twoPane),
+      ),
+    );
     final groups = ref.watch(currentGroupsStateProvider.select((s) => s.value));
     // 只关心有没有订阅：订阅整个 Profile 的话，点一次节点（selectedMap）、换一次组（currentGroupName）整页都要重建
     final hasProfile = ref.watch(currentProfileProvider.select((p) => p != null));
-    final size = ref.watch(meowSettingProvider.select((s) => s.nodeCardSize));
     final layout = ref.watch(meowSettingProvider.select((s) => s.proxyLayout));
     // 有侧栏（宽屏、平板竖屏）用壳约定的留白；手机左右 16，底部让出悬浮底栏（它盖在内容上）
     final pad = ref.watch(isWideLayoutProvider)
         ? widePagePadding()
         : EdgeInsets.fromLTRB(16, 0, 16, 12 + MediaQuery.paddingOf(context).bottom);
-    final side = EdgeInsets.only(left: pad.left, right: pad.right);
-    final listPad = pad;
-
-    final title = PageTitle(
+    final header = PageTitle(
       MeowTab.proxies.label,
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
+      trailing: PageTitleIconActions(
         children: [
-          Builder(
-            builder: (anchor) => RoundGlassButton(
-              icon: switch (size) {
-                NodeCardSize.compact => Icons.apps_rounded,
-                NodeCardSize.standard => Icons.grid_view_rounded,
-                NodeCardSize.large => Icons.view_agenda_rounded,
-              },
-              tooltip: S.nodeView,
-              onTap: () => _showViewOptions(anchor, twoPane),
-            ),
-          ),
-          const SizedBox(width: 8),
+          layoutButton,
           RoundGlassButton(
             icon: Icons.bolt_rounded,
             busy: _testingAll,
@@ -407,13 +404,33 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage> with TickerProviderSt
           ),
         ],
       ),
-      subtitle: Text(
-        S.groupsAndNodes(groups.length, allLeafProxies(groups).length),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: MeowFont.footnote, color: context.cs.onSurfaceVariant),
-      ),
     );
+    return DesktopPageToolbar.layout(
+      context,
+      header: header,
+      leftInset: pad.left,
+      body: (inlineHeader) {
+        final title = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (inlineHeader != null) ...[inlineHeader, const SizedBox(height: 2)],
+            Text(
+              S.groupsAndNodes(groups.length, allLeafProxies(groups).length),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: MeowFont.footnote, color: context.cs.onSurfaceVariant),
+            ),
+          ],
+        );
+        return _groupList(groups, hasProfile, layout, twoPane, size, pad, title);
+      },
+    );
+  }
+
+  Widget _groupList(List<Group> groups, bool hasProfile, ProxyLayout layout, bool twoPane,
+      NodeCardSize size, EdgeInsets pad, Widget title) {
+    final side = EdgeInsets.only(left: pad.left, right: pad.right);
+    final listPad = pad;
     if (!hasProfile || groups.isEmpty) {
       return ListView(
         padding: pad,

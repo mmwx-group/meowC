@@ -4,6 +4,7 @@ import 'package:bett_box/state.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/window_controls.dart';
 import '../../panel/client.dart';
 import '../../state/connection.dart';
 import '../../state/meow_settings.dart';
@@ -51,6 +52,36 @@ class _MePageState extends ConsumerState<MePage> {
   Widget build(BuildContext context) {
     final twoPane = ref.watch(isTwoPaneProvider);
     final rail = ref.watch(isWideLayoutProvider);
+    // 扫一扫只有 Android 有（登录码 / 订阅链接都认）
+    final scan = system.isAndroid
+        ? RoundGlassButton(
+            icon: Icons.qr_code_scanner_rounded,
+            tooltip: '扫码登录 / 扫码导入订阅',
+            onTap: () => scanLoginOrSubscription(context, ref, onError: _showError),
+          )
+        : null;
+
+    final header = PageTitle(
+      '我的',
+      trailing: twoPane
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (scan != null) ...[scan, const SizedBox(width: 8)],
+                MePill(label: '高级设置', height: 40, onTap: () => openAdvanced(context)),
+              ],
+            )
+          : scan,
+    );
+    return DesktopPageToolbar.layout(
+      context,
+      header: header,
+      leftInset: rail ? widePagePadding().left : 16,
+      body: (title) => _content(context, rail, twoPane, title),
+    );
+  }
+
+  Widget _content(BuildContext context, bool rail, bool twoPane, Widget? title) {
     final account = AccountCard(onError: _showError, compact: twoPane);
     final subs = SubscriptionsCard(onError: _showError, compact: twoPane);
     final cs = context.cs;
@@ -75,21 +106,12 @@ class _MePageState extends ConsumerState<MePage> {
               ],
             ),
           );
-    // 扫一扫只有 Android 有（登录码 / 订阅链接都认）
-    final scan = system.isAndroid
-        ? RoundGlassButton(
-            icon: Icons.qr_code_scanner_rounded,
-            tooltip: '扫码登录 / 扫码导入订阅',
-            onTap: () => scanLoginOrSubscription(context, ref, onError: _showError),
-          )
-        : null;
-
     if (!twoPane) {
       return ListView(
         // 有侧栏（700–899 宽）时用宽屏的留白；手机底部要让出悬浮底栏
         padding: rail ? widePagePadding() : EdgeInsets.fromLTRB(16, 0, 16, 24 + MediaQuery.paddingOf(context).bottom),
         children: [
-          PageTitle('我的', trailing: scan),
+          ?title,
           const SizedBox(height: 14),
           account,
           const SizedBox(height: 16),
@@ -145,16 +167,7 @@ class _MePageState extends ConsumerState<MePage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              PageTitle(
-                '我的',
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (scan != null) ...[scan, const SizedBox(width: 8)],
-                    MePill(label: '高级设置', height: 40, onTap: () => openAdvanced(context)),
-                  ],
-                ),
-              ),
+              ?title,
               const SizedBox(height: 12),
               Expanded(
                 child: SingleChildScrollView(

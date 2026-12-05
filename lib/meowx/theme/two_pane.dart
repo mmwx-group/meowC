@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'tokens.dart';
 
 /// 宽屏（侧栏右边的内容区）页面四周的留白：左 4（壳在侧栏和内容之间已留 16）、右 16、下 16；
-/// 上：Windows 顶上已有 40 高的窗口标题栏，不再留；平板留 12。手机端各页自己用 16 的左右留白。
+/// 上：桌面标题栏下的内容直接贴顶；平板留 12。手机端各页自己用 16 的左右留白。
 EdgeInsets widePagePadding() => EdgeInsets.fromLTRB(4, system.isDesktop ? 0 : 12, 16, 16);
 
 /// 宽屏两栏：左栏固定 360 + 1px 分隔线 + 右栏。

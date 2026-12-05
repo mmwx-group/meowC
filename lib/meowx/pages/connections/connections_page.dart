@@ -469,48 +469,53 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
           },
         );
       }
-      return Padding(
-        padding: wide ? widePagePadding() : const EdgeInsets.symmetric(horizontal: 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            PageTitle(
-              MeowTab.connections.label,
-              // 标题右边：当前列表累计下行 / 上行（同 iOS 页头右侧）
-              trailing: running
-                  ? ListenableBuilder(
-                      listenable: _polled,
-                      builder: (context, _) {
-                        final sum = _view(onConns).sum;
-                        return _Totals(up: sum.up, down: sum.down);
-                      },
-                    )
-                  : null,
-            ),
-            const SizedBox(height: 14),
-            segment,
-            // 搜索框常驻，「全部关闭」/「清空」是它旁边的胶囊（同 iOS，2026-11-18；以前搜索收在标题行圆钮后面、全部关闭是标题行的 ✕）
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: _SearchField(
-                    controller: _search,
-                    hint: onConns ? '搜索域名 / 目标 / 规则' : '搜索日志',
-                    onChanged: (v) => setState(() => _query = v.trim()),
-                    height: 44,
-                    fontSize: 15,
-                    onClear: _clearQuery,
+      return DesktopPageToolbar.layout(
+        context,
+        leftInset: wide ? widePagePadding().left : 16,
+        header: PageTitle(
+          MeowTab.connections.label,
+          // 标题右边：当前列表累计下行 / 上行（同 iOS 页头右侧）
+          trailing: running
+              ? ListenableBuilder(
+                  listenable: _polled,
+                  builder: (context, _) {
+                    final sum = _view(onConns).sum;
+                    return _Totals(up: sum.up, down: sum.down);
+                  },
+                )
+              : null,
+        ),
+        body: (inlineHeader) => Padding(
+          padding: wide ? widePagePadding() : const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ?inlineHeader,
+              const SizedBox(height: 14),
+              segment,
+              // 搜索框常驻，「全部关闭」/「清空」是它旁边的胶囊（同 iOS，2026-11-18；以前搜索收在标题行圆钮后面、全部关闭是标题行的 ✕）
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: _SearchField(
+                      controller: _search,
+                      hint: onConns ? '搜索域名 / 目标 / 规则' : '搜索日志',
+                      onChanged: (v) => setState(() => _query = v.trim()),
+                      height: 44,
+                      fontSize: 15,
+                      onClear: _clearQuery,
+                    ),
                   ),
-                ),
-                if (rowAction != null) ...[const SizedBox(width: 8), rowAction],
-              ],
-            ),
-            const SizedBox(height: 12),
-            kindFilter,
-            const SizedBox(height: 14),
-            Expanded(child: body),
-          ],
+                  if (rowAction != null) ...[const SizedBox(width: 8), rowAction],
+                ],
+              ),
+              const SizedBox(height: 12),
+              kindFilter,
+              const SizedBox(height: 14),
+              Expanded(child: body),
+            ],
+          ),
         ),
       );
     }
@@ -571,35 +576,40 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
         },
       );
     }
-    return Padding(
-      padding: widePagePadding(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    final header = LayoutBuilder(
+      builder: (context, constraints) => Row(
         children: [
-          WindowDragArea(
-            child: Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Row(
-                children: [
-                  Text(
-                    MeowTab.connections.label,
-                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: mm.t1, height: 1.15),
-                  ),
-                  const SizedBox(width: 14),
-                  // 分段定宽 190，跟着文字缩放放大
-                  SizedBox(width: 190 * MediaQuery.textScalerOf(context).scale(13) / 13, child: segment),
-                  const SizedBox(width: 8),
-                  Expanded(child: search),
-                  if (rowAction != null) ...[const SizedBox(width: 8), rowAction],
-                ],
-              ),
-            ),
+          Text(
+            MeowTab.connections.label,
+            style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: mm.t1, height: 1.15),
           ),
-          const SizedBox(height: 8),
-          kindFilter,
-          const SizedBox(height: 4),
-          Expanded(child: body),
+          const SizedBox(width: 14),
+          SizedBox(
+            width: (190 * MediaQuery.textScalerOf(context).scale(13) / 13).clamp(0, constraints.maxWidth * 0.4).toDouble(),
+            child: segment,
+          ),
+          const SizedBox(width: 8),
+          Expanded(child: search),
+          if (rowAction != null) ...[const SizedBox(width: 8), rowAction],
         ],
+      ),
+    );
+    return DesktopPageToolbar.layout(
+      context,
+      header: header,
+      leftInset: widePagePadding().left,
+      body: (inlineHeader) => Padding(
+        padding: widePagePadding(),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (inlineHeader != null) WindowDragArea(child: Padding(padding: const EdgeInsets.only(top: 8), child: inlineHeader)),
+            const SizedBox(height: 8),
+            kindFilter,
+            const SizedBox(height: 4),
+            Expanded(child: body),
+          ],
+        ),
       ),
     );
   }

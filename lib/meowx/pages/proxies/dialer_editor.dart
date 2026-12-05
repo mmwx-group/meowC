@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../app/window_controls.dart';
 import '../../config/dialer_chains.dart';
 
 typedef SaveDialer =
@@ -593,70 +594,77 @@ class _DialerEditorState extends State<DialerEditor> {
               onPopInvokedWithResult: (didPop, result) {
                 if (!didPop && !saving) _back();
               },
-              child: Column(
-                children: [
-                  Row(
-                    children: [
+              child: DesktopPageToolbar.layout(
+                context,
+                leftInset: 0,
+                header: Row(
+                  children: [
+                    IconButton(
+                      tooltip: '返回节点列表',
+                      icon: const Icon(Icons.close_rounded),
+                      onPressed: saving ? null : widget.close,
+                    ),
+                    if (!root && (!split || page == _Page.picker))
                       IconButton(
-                        tooltip: '返回节点列表',
-                        icon: const Icon(Icons.close_rounded),
-                        onPressed: saving ? null : widget.close,
+                        tooltip: '返回上一步',
+                        icon: const Icon(Icons.arrow_back_rounded),
+                        onPressed: saving ? null : _back,
                       ),
-                      if (!root && (!split || page == _Page.picker))
-                        IconButton(
-                          tooltip: '返回上一步',
-                          icon: const Icon(Icons.arrow_back_rounded),
-                          onPressed: saving ? null : _back,
-                        ),
-                      Expanded(
-                        child: Text(
-                          '链式代理',
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
+                    Expanded(
+                      child: Text(
+                        '链式代理',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleLarge,
                       ),
-                    ],
-                  ),
-                  Expanded(
-                    child: catalog == null
-                        ? Center(
-                            child: issue == null
-                                ? const CircularProgressIndicator()
-                                : Text(issue!),
-                          )
-                        : split
-                        ? Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              SizedBox(
-                                width: (box.maxWidth * .34).clamp(200, 320),
-                                child: _exits(),
-                              ),
-                              const VerticalDivider(width: 1),
-                              Expanded(
-                                child: switch (page) {
-                                  _Page.picker => _picker(),
-                                  _Page.detail => _detail(),
-                                  _Page.merged => _merged(),
-                                  _Page.exits => Center(
-                                    child: Text(
-                                      '选择要配置的出口节点',
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.titleMedium,
+                    ),
+                  ],
+                ),
+                body: (inlineHeader) => Column(
+                  children: [
+                    ?inlineHeader,
+                    Expanded(
+                      child: catalog == null
+                          ? Center(
+                              child: issue == null
+                                  ? const CircularProgressIndicator()
+                                  : Text(issue!),
+                            )
+                          : split
+                          ? Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                SizedBox(
+                                  width: (box.maxWidth * .34).clamp(200, 320),
+                                  child: _exits(),
+                                ),
+                                const VerticalDivider(width: 1),
+                                Expanded(
+                                  child: switch (page) {
+                                    _Page.picker => _picker(),
+                                    _Page.detail => _detail(),
+                                    _Page.merged => _merged(),
+                                    _Page.exits => Center(
+                                      child: Text(
+                                        '选择要配置的出口节点',
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.titleMedium,
+                                      ),
                                     ),
-                                  ),
-                                },
-                              ),
-                            ],
-                          )
-                        : switch (page) {
-                            _Page.exits => _exits(),
-                            _Page.detail => _detail(),
-                            _Page.picker => _picker(),
-                            _Page.merged => _merged(),
-                          },
-                  ),
-                ],
+                                  },
+                                ),
+                              ],
+                            )
+                          : switch (page) {
+                              _Page.exits => _exits(),
+                              _Page.detail => _detail(),
+                              _Page.picker => _picker(),
+                              _Page.merged => _merged(),
+                            },
+                    ),
+                  ],
+                ),
               ),
             );
           },

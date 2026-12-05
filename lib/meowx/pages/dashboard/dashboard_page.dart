@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/strings.dart';
+import '../../app/window_controls.dart';
 import '../../state/app_icon.dart';
 import '../../state/connection.dart';
 import '../../state/exit_ip.dart';
@@ -47,24 +48,34 @@ class DashboardPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final wide = ref.watch(isWideLayoutProvider);
-    final twoPane = wide && ref.watch(isTwoPaneProvider);
     final hidden = ref.watch(meowSettingProvider.select((s) => s.homeHiddenCards));
     final ui = ref.watch(meowUiPrefsProvider);
     bool shows(HomeCard c) => (c == HomeCard.chart && isDesktopUi) || !hidden.contains(c.name);
 
-    final actions = Row(
-      mainAxisSize: MainAxisSize.min,
+    final actions = PageTitleIconActions(
       children: [
-        if (shows(HomeCard.ip) && !ui.hiddenBlocks.contains(HomeBlockId.exitIp)) ...[
+        if (shows(HomeCard.ip) && !ui.hiddenBlocks.contains(HomeBlockId.exitIp))
           const _RefreshIpButton(),
-          const SizedBox(width: 8),
-        ],
         Builder(
           builder: (anchor) =>
               M3IconButton(icon: Icons.tune_rounded, tooltip: S.homeCards, onPressed: () => _showCardSettings(anchor)),
         ),
       ],
     );
+    final header = wide || DesktopPageToolbar.visible(context)
+        ? PageTitle(S.home, trailing: actions)
+        : _BrandBar(actions: actions);
+    return DesktopPageToolbar.layout(
+      context,
+      header: header,
+      leftInset: wide ? widePagePadding().left : _pad,
+      body: (title) => _cards(ref, context, wide, ui, shows, title),
+    );
+  }
+
+  Widget _cards(WidgetRef ref, BuildContext context, bool wide, MeowUiPrefs ui,
+      bool Function(HomeCard) shows, Widget? inlineHeader) {
+    final twoPane = wide && ref.watch(isTwoPaneProvider);
     final up = shows(HomeCard.upload), down = shows(HomeCard.download), chart = shows(HomeCard.chart);
     final showApps = _hasAppsCard && shows(HomeCard.apps);
     final takeover = (isDesktopUi && ui.showDesktopTakeover) ? const HomeTakeoverCard() : null;
@@ -140,7 +151,7 @@ class DashboardPage extends ConsumerWidget {
 
     if (!wide) {
       // 手机端：默认严格保留经典单列顺序；开启双列或设置半宽卡片时，自动配对并排并等高自适应
-      final rows = <Widget>[_BrandBar(actions: actions)];
+      final rows = <Widget>[?inlineHeader];
       final activeIds = [
         for (final id in ui.blockOrder)
           if (id == HomeBlockId.hero || !ui.hiddenBlocks.contains(id)) id,
@@ -213,14 +224,13 @@ class DashboardPage extends ConsumerWidget {
     final metrics = desktopBlock(HomeBlockId.metrics);
     final exitIp = desktopBlock(HomeBlockId.exitIp);
 
-    final title = PageTitle(S.home, trailing: actions);
     final pad = widePagePadding();
     if (!twoPane) {
       return PageWidth(
         child: ListView(
           padding: pad,
           children: _spaced([
-            title,
+            inlineHeader,
             hero,
             takeover,
             speed,
@@ -247,8 +257,7 @@ class DashboardPage extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  title,
-                  const SizedBox(height: _gap),
+                  if (inlineHeader != null) ...[inlineHeader, const SizedBox(height: _gap)],
                   Expanded(
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,

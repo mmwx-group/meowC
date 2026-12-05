@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:bett_box/meowx/app/window_controls.dart';
 import 'package:bett_box/meowx/config/dialer_chains.dart';
 import 'package:bett_box/meowx/pages/proxies/dialer_editor.dart';
 import '../config/dialer_chains_test.dart' show node, selector, target;
@@ -43,6 +44,9 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: ThemeData(platform: platform),
+          builder: (context, child) => platform == TargetPlatform.windows
+              ? DesktopWindowFrame(controls: const PreviewWindowControls(), child: child!)
+              : child!,
           home: Scaffold(
             body: StatefulBuilder(
               builder: (ctx, update) {
@@ -95,6 +99,13 @@ void main() {
       }
 
       await tap(find.text('节点列表'));
+      if (platform == TargetPlatform.windows) {
+        final controls = tester.getRect(find.byType(PreviewWindowControls));
+        for (final item in [find.text('链式代理'), find.byTooltip('返回节点列表')]) {
+          expect(tester.getCenter(item).dy, closeTo(controls.center.dy, 0.1));
+          expect(tester.getTopRight(item).dx, lessThan(controls.left));
+        }
+      }
       await tap(find.byKey(ValueKey('exit:${exit.key}')));
       await tap(find.byKey(const ValueKey('change-upstream')));
       expect(

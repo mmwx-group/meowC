@@ -1,3 +1,5 @@
+import 'package:bett_box/meowx/app/window_controls.dart';
+import 'package:bett_box/meowx/state/proxy_providers.dart';
 import 'dart:async';
 
 import 'package:bett_box/enum/enum.dart';
@@ -168,6 +170,7 @@ Future<void> _pump(
   required List<Override> overrides,
   double textScale = 1.4,
   double bottomInset = 0,
+  bool desktopWindow = false,
   Brightness brightness = Brightness.light,
 }) async {
   tester.view.physicalSize = size;
@@ -188,7 +191,9 @@ Future<void> _pump(
             textScaler: TextScaler.linear(textScale),
             padding: EdgeInsets.only(bottom: bottomInset),
           ),
-          child: child!,
+          child: desktopWindow
+              ? DesktopWindowFrame(controls: const PreviewWindowControls(), child: child!)
+              : child!,
         ),
         home: const Scaffold(body: ProxiesPage()),
       ),
@@ -213,6 +218,36 @@ int _gridColumns(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('桌面标题栏：节点标题、视图、测速和窗口按钮同行', (tester) async {
+    await _pump(
+      tester,
+      size: const Size(1100, 690),
+      overrides: [
+        ..._overrides(wide: true, twoPane: true, profile: _profile()),
+        remoteProxyProvidersProvider.overrideWithValue([]),
+      ],
+      desktopWindow: true,
+    );
+    final layout = find.byTooltip('节点视图');
+    final bounds = tester.getRect(find.byType(PreviewWindowControls));
+    expect(tester.getCenter(layout).dy, closeTo(bounds.center.dy, 0.1));
+    final title = find.text('节点');
+    final testAll = find.byTooltip('全部测速');
+    expect(tester.getCenter(title).dy, closeTo(bounds.center.dy, 0.1));
+    expect(tester.getCenter(testAll).dy, closeTo(bounds.center.dy, 0.1));
+    expect(tester.getTopRight(title).dx, lessThanOrEqualTo(tester.getTopLeft(layout).dx));
+    expect(tester.getTopRight(layout).dx, lessThan(tester.getTopLeft(testAll).dx));
+    expect(tester.getRect(layout).size, const Size.square(36));
+    expect(tester.getRect(testAll).size, const Size.square(36));
+    expect(bounds.left - tester.getTopRight(testAll).dx, closeTo(10, 0.1));
+    expect(tester.getTopLeft(find.text('4 个代理组 · 13 个节点')).dy, greaterThanOrEqualTo(bounds.bottom));
+    await tester.tap(layout);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('卡片尺寸'), findsOneWidget);
+  });
+
+
   testWidgets('手机 · 单组布局：窄屏 1.4 倍字号不溢出；标题 / 组 chip / 摘要 / 节点清单', (tester) async {
     await _pump(
       tester,
