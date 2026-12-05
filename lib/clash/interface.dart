@@ -22,7 +22,12 @@ mixin ClashInterface {
 
   FutureOr<String> decryptAgeConfig(String data, String ageSecretKey);
 
-  FutureOr<Result> getConfig(String path, {String? ageSecretKey});
+  FutureOr<Result> getConfig(
+    String path, {
+    String? ageSecretKey,
+    String? providerName,
+    Map<String, dynamic>? provider,
+  });
 
   Future<Map<String, String>> generateAgeKeyPair();
 
@@ -310,9 +315,16 @@ abstract class ClashHandlerInterface with ClashInterface {
   }
 
   @override
-  Future<Result> getConfig(String path, {String? ageSecretKey}) async {
+  Future<Result> getConfig(
+    String path, {
+    String? ageSecretKey,
+    String? providerName,
+    Map<String, dynamic>? provider,
+  }) async {
     final params = {
       'path': path,
+      'provider': ?provider,
+      'provider-name': ?providerName,
       'age-secret-key': ageSecretKey ?? '',
     };
     final res = await invoke<Result>(

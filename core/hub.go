@@ -6,8 +6,10 @@ import (
 	"core/state"
 	"encoding/json"
 	"fmt"
+	"github.com/metacubex/mihomo/adapter/provider"
 	"net"
 	"os"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"runtime/debug"
@@ -683,7 +685,33 @@ func handleSetState(params string) {
 	_ = json.Unmarshal([]byte(params), state.CurrentState)
 }
 
-func handleGetConfig(params *GetConfigParams) (*config.RawConfig, error) {
+func handleGetConfig(params *GetConfigParams) (any, error) {
+	if params.Provider != nil {
+		var buf []byte
+		if params.Path != "" {
+			realPath, err := filepath.EvalSymlinks(params.Path)
+			if err != nil {
+				return nil, err
+			}
+			home, err := filepath.EvalSymlinks(constant.Path.HomeDir())
+			if err != nil {
+				return nil, err
+			}
+			rel, err := filepath.Rel(home, realPath)
+			if err != nil || !filepath.IsLocal(rel) {
+				return nil, fmt.Errorf("provider outside application directory")
+			}
+			buf, err = os.ReadFile(realPath)
+			if err != nil {
+				return nil, err
+			}
+		}
+		nodes, err := provider.CatalogMappings(params.ProviderName, params.Provider, buf)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"members": nodes}, nil
+	}
 	ageMutex.Lock()
 	defer ageMutex.Unlock()
 

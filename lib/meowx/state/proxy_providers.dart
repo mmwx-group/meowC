@@ -30,6 +30,7 @@ Future<List<String>> updateProxyProviders(WidgetRef ref) async {
       if (message.isNotEmpty) failed.add('$name: $message');
       notifier.setProvider(await clashCore.getExternalProvider(name));
     }));
+    if (ref.read(currentProfileProvider)?.dialerOverrides.isNotEmpty == true) globalState.appController.applyProfileDebounce(silence:true);
     globalState.appController.updateGroupsDebounce();
   } finally {
     busy.state = false;

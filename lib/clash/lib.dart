@@ -242,14 +242,31 @@ class ClashLibHandler {
     return DateTime.fromMillisecondsSinceEpoch(int.parse(runTimeString));
   }
 
-  Future<Map<String, dynamic>> getConfig(String id, {String? ageSecretKey}) async {
-    final path = await appPath.getProfilePath(id);
+  Future<Map<String, dynamic>> getConfig(
+    String id, {
+    String? ageSecretKey,
+  }) async => readConfigPath(
+    await appPath.getProfilePath(id),
+    ageSecretKey: ageSecretKey,
+  );
+
+  Future<Map<String, dynamic>> readConfigPath(
+    String path, {
+    String? ageSecretKey,
+    String? providerName,
+    Map<String, dynamic>? provider,
+  }) async {
     final params = {
       'path': path,
+      'provider': ?provider,
+      'provider-name': ?providerName,
       'age-secret-key': ageSecretKey ?? '',
     };
     return using((arena) {
-      final pathChar = json.encode(params).toNativeUtf8(allocator: arena).cast<Char>();
+      final pathChar = json
+          .encode(params)
+          .toNativeUtf8(allocator: arena)
+          .cast<Char>();
       final configRaw = clashFFI.getConfig(pathChar);
       if (configRaw == nullptr) return <String, dynamic>{};
       try {

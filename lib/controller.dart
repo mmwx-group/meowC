@@ -28,6 +28,7 @@ import 'package:yaml/yaml.dart';
 import 'common/archive.dart' show restoreBackupFiles;
 import 'common/common.dart';
 import 'meowx/app/strings.dart';
+import 'meowx/config/dialer_profiles.dart';
 import 'meowx/config/direct_profile.dart';
 import 'meowx/panel/account.dart';
 import 'meowx/state/selection_sync.dart';
@@ -473,10 +474,18 @@ class AppController {
     _ref.read(currentProfileIdProvider.notifier).value = profile.id;
   }
 
+  bool _affectsActiveDialer(String id) {
+    final current = _ref.read(currentProfileProvider);
+    return current != null && current.dialerOverrides.isNotEmpty &&
+        dialerSourceIds(_ref.read(profilesProvider), current.id).contains(id);
+  }
+
   Future<void> deleteProfile(String id) async {
     if (isDirectProfile(id)) return;   // MeowX 内置直连档不可删
+    final affectsDialer = _affectsActiveDialer(id);
     _ref.read(profilesProvider.notifier).deleteProfileById(id);
     await clearEffect(id);
+    if (affectsDialer && id != _ref.read(currentProfileIdProvider)) applyProfileDebounce(silence: true);
     if (globalState.config.currentProfileId == id) {
       final profiles = globalState.config.profiles;
       final currentProfileId = _ref.read(currentProfileIdProvider.notifier);
@@ -503,18 +512,22 @@ class AppController {
 
   Future<void> updateProfile(Profile profile, {bool validate = true}) async {
     if (_updatingProfileIds.contains(profile.id)) {
-      _ref
-          .read(profilesProvider.notifier)
-          .setProfile(profile.copyWith(isUpdating: false));
+      _ref.read(profilesProvider.notifier).updateProfile(profile.id, (latest) => latest.copyWith(isUpdating: false));
       return;
     }
     _updatingProfileIds.add(profile.id);
+    final existing = _ref.read(profilesProvider).getProfile(profile.id);
     try {
       final newProfile = await profile.update(validate: validate);
-      _ref.read(profilesProvider.notifier).setProfile(
-            newProfile.copyWith(isUpdating: false),
-          );
-      if (profile.id == _ref.read(currentProfileIdProvider)) {
+      final profiles = _ref.read(profilesProvider.notifier);
+      if (existing == null && _ref.read(profilesProvider).getProfile(profile.id) == null) {
+        profiles.setProfile(newProfile.copyWith(isUpdating: false));
+      } else {
+        profiles.updateProfile(profile.id, (latest) => newProfile.copyWith(
+          isUpdating: false, dialerOverrides: latest.dialerOverrides,
+        ));
+      }
+      if (profile.id == _ref.read(currentProfileIdProvider) || _affectsActiveDialer(profile.id)) {
         applyProfileDebounce(silence: true);
       }
     } finally {
@@ -528,7 +541,7 @@ class AppController {
 
   void setProfileAndAutoApply(Profile profile) {
     _ref.read(profilesProvider.notifier).setProfile(profile);
-    if (profile.id == _ref.read(currentProfileIdProvider)) {
+    if (profile.id == _ref.read(currentProfileIdProvider) || _affectsActiveDialer(profile.id)) {
       applyProfileDebounce(silence: true);
     }
   }
@@ -1024,9 +1037,7 @@ class AppController {
     }
   }
 
-  Future<void> savePreferences() async {
-    await preferences.saveConfig(globalState.config);
-  }
+  Future<bool> savePreferences() => preferences.saveConfig(globalState.config);
 
   Future<void> changeProxy({
     required String groupName,

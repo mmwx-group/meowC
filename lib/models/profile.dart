@@ -93,6 +93,8 @@ abstract class Profile with _$Profile {
     @Default(true) bool useScriptOverride,
     String? ageSecretKey,
     @JsonKey(name: 'group-switches') @Default({}) Map<String, bool> groupSwitches,
+    // 只记出口与前置的来源、名称。生成运行配置时再从本机订阅读取节点参数。
+    @JsonKey(name: 'dialer-overrides') @Default({}) Map<String, String> dialerOverrides,
   }) = _Profile;
 
   factory Profile.fromJson(Map<String, Object?> json) =>

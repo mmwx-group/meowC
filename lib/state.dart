@@ -28,6 +28,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'common/common.dart';
 import 'controller.dart';
+import 'meowx/config/dialer_profiles.dart';
 import 'models/models.dart';
 
 typedef UpdateTasks = List<FutureOr Function()>;
@@ -1072,6 +1073,16 @@ class GlobalState {
     );
     // MeowX：阻止 QUIC → po0 直连 / 绕过代理 / 推送直连 / 自定义规则放最前（先于订阅规则）；
     // 自定义规则的「代理」要看代理组与订阅规则（推断主代理组），界面显示的组名也从这份记下
+    if (targetProfile.dialerOverrides.isNotEmpty) {
+      final catalog = await loadDialerCatalog(
+        [for (final p in config.profiles) p.id == profileId ? targetProfile : p],
+        getProfileConfig, destination: profileId, working: rawConfig,
+      );
+      final issues = catalog.apply(rawConfig, profileId);
+      for (final e in issues.entries) {
+        commonPrint.log('链式代理「${e.key.name}」已阻止连接：${e.value}');
+      }
+    }
     if (profileId == config.currentProfile?.id) captureMainProxyGroup(profileId, rawConfig['proxy-groups'], rules);
     rawConfig['rules'] = meowRuleTable(
       config.meow,

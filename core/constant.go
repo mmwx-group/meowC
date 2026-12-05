@@ -23,8 +23,10 @@ type DecryptAgeConfigParams struct {
 }
 
 type GetConfigParams struct {
-	Path         string `json:"path"`
-	AgeSecretKey string `json:"age-secret-key"`
+	ProviderName string         `json:"provider-name"`
+	Provider     map[string]any `json:"provider"`
+	Path         string         `json:"path"`
+	AgeSecretKey string         `json:"age-secret-key"`
 }
 
 type InitParams struct {

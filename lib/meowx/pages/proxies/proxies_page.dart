@@ -27,6 +27,9 @@ import '../../theme/sliver_reveal.dart';
 import '../../theme/tokens.dart';
 import '../../theme/two_pane.dart';
 import '../../theme/widgets.dart';
+import '../../config/dialer_chains.dart';
+import '../../state/dialers.dart';
+import 'dialer_editor.dart';
 import 'group_reveal.dart';
 import 'group_widgets.dart';
 import 'node_grid.dart';
@@ -211,6 +214,11 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage> with TickerProviderSt
                   onChanged: (v) => update((s) => s.copyWith(proxyLayout: v)),
                 ),
               ],
+              if (ref.watch(currentProfileIdProvider) != null)
+                M3ListRow(title: '链式代理', leading: const Icon(Icons.link_rounded), onTap: () {
+                  Navigator.of(ctx).pop();
+                  _openDialer(null);
+                }),
               const MeowDialogLabel(S.cardSize),
               MeowSlideSegment<NodeCardSize>(
                 items: [for (final v in NodeCardSize.values) (v, v.label)],
@@ -241,8 +249,126 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage> with TickerProviderSt
     );
   }
 
+  String? _dialerProfile, _dialerExit;
+  bool _phoneEditorOpen = false;
+
+  Future<void> _saveDialer(
+    DialerTarget exit,
+    String? previous,
+    String? choice,
+    Map<String, String> selections,
+  ) async {
+    final catalog = await readDialerEditor();
+    if (!mounted) throw const DialerIssue('节点页面已关闭，请重新打开');
+    final current = ref.read(currentProfileProvider);
+    if (current?.id != exit.profile ||
+        current!.dialerOverrides[exit.key] != previous) {
+      throw const DialerIssue('订阅或链路已变更，请重新打开');
+    }
+    if (choice != null) catalog.preview(exit, choice);
+    final notifier = ref.read(profilesProvider.notifier);
+    final next = {...current.dialerOverrides};
+    if (choice == null) {
+      next.remove(exit.key);
+    } else {
+      next[exit.key] = choice;
+    }
+    final oldSelections = current.selectedMap;
+    notifier.updateProfile(
+      exit.profile,
+      (p) => p.copyWith(
+        dialerOverrides: next,
+        selectedMap: {...p.selectedMap, ...selections},
+      ),
+    );
+    final controller = globalState.appController;
+    if (!await controller.savePreferences()) {
+      notifier.updateProfile(exit.profile, (p) {
+        if (p.dialerOverrides[exit.key] != choice) return p;
+        final restored = {...p.dialerOverrides};
+        if (previous == null) {
+          restored.remove(exit.key);
+        } else {
+          restored[exit.key] = previous;
+        }
+        final members = {...p.selectedMap};
+        for (final key in selections.keys) {
+          if (members[key] != selections[key]) continue;
+          if (oldSelections.containsKey(key)) {
+            members[key] = oldSelections[key]!;
+          } else {
+            members.remove(key);
+          }
+        }
+        return p.copyWith(dialerOverrides: restored, selectedMap: members);
+      });
+      throw const DialerIssue('保存失败，请检查设备存储后重试');
+    }
+    controller.applyProfileDebounce(silence: true);
+  }
+
+  Future<void> _openDialer(String? name) async {
+    final id = ref.read(currentProfileIdProvider);
+    if (id == null) return;
+    if (dialerDesktop(Theme.of(context).platform)) {
+      setState(() {
+        _dialerProfile = id;
+        _dialerExit = name;
+      });
+    } else if (!_phoneEditorOpen) {
+      _phoneEditorOpen = true;
+      try {
+        await showModalBottomSheet<void>(
+          context: context,
+          isScrollControlled: true,
+          useSafeArea: true,
+          builder: (ctx) => FractionallySizedBox(
+            heightFactor: .94,
+            child: DialerEditor(
+              profileId: id,
+              initialExit: name,
+              load: readDialerEditor,
+              save: _saveDialer,
+              close: () { if (ModalRoute.of(ctx)?.isCurrent == true) Navigator.of(ctx).pop(); },
+            ),
+          ),
+        );
+      } finally {
+        _phoneEditorOpen = false;
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    ref.listen(currentProfileIdProvider, (previous, next) {
+      if (_dialerProfile != null && next != _dialerProfile) {
+        setState(() => _dialerProfile = null);
+      }
+    });
+    final id = _dialerProfile;
+    return DialerActions(
+      open: _openDialer,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Offstage(offstage: id != null, child: _buildNodes(context)),
+          if (id != null)
+            DialerEditor(
+              key: ValueKey((id, _dialerExit)),
+              profileId: id,
+              initialExit: _dialerExit,
+              desktop: true,
+              load: readDialerEditor,
+              save: _saveDialer,
+              close: () => setState(() => _dialerProfile = null),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNodes(BuildContext context) {
     final twoPane = ref.watch(isTwoPaneProvider);
     final groups = ref.watch(currentGroupsStateProvider.select((s) => s.value));
     // 只关心有没有订阅：订阅整个 Profile 的话，点一次节点（selectedMap）、换一次组（currentGroupName）整页都要重建

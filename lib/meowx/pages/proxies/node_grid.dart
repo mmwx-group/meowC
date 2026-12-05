@@ -22,6 +22,9 @@ import '../../theme/m3.dart';
 import '../../theme/tokens.dart';
 import '../../theme/unlock_badge.dart';
 import 'entry_badge.dart';
+import '../../config/dialer_chains.dart' show supportsDialerType;
+import '../../state/dialers.dart';
+import 'dialer_editor.dart';
 import 'group_reveal.dart';
 import 'mesh_badge.dart';
 import 'node_parts.dart';
@@ -196,6 +199,9 @@ class NodeSliverGrid extends ConsumerWidget {
     final shownSelected = (pendingPick != null && pendingPick.isNotEmpty) ? pendingPick : selectedName;
     // 不排序，按订阅里的顺序（2026-11-18 起同 iOS，节点视图里去掉了排序）
     final nodes = group.all;
+    final badges = ref.watch(dialerBadgesProvider);
+    final badgeHeight = badges.isNotEmpty && nodes.any((n) => badges.containsKey(n.name))
+        ? math.max(26.0, MediaQuery.textScalerOf(context).scale(12) * 1.6 + 8) : 0.0;
     VoidCallback? tapOf(Proxy p) => selectable
         ? () {
             // select 组点已选中的那个什么都不变，不震；url-test / fallback 组点了不是固定就是取消固定，都算换了
@@ -215,6 +221,7 @@ class NodeSliverGrid extends ConsumerWidget {
           index: i,
           child: _NodeCell(
                   proxy: p,
+                  upstream: badges[p.name],
                   group: group,
                   meta: metas[p.name],
                   selected: selected,
@@ -231,7 +238,7 @@ class NodeSliverGrid extends ConsumerWidget {
       addRepaintBoundaries: false,
     );
     return SliverGrid(
-      gridDelegate: _NodeGridDelegate(size: size, cellExtent: _nodeCellExtent(context, dense, size)),
+      gridDelegate: _NodeGridDelegate(size: size, cellExtent: _nodeCellExtent(context, dense, size) + badgeHeight),
       delegate: delegate,
     );
   }
@@ -262,6 +269,7 @@ class _NodeCell extends ConsumerWidget {
     required this.dense,
     required this.size,
     required this.onTap,
+    required this.upstream,
   });
 
   final Proxy proxy;
@@ -278,6 +286,7 @@ class _NodeCell extends ConsumerWidget {
   final bool dense;
   final NodeCardSize size;
   final VoidCallback? onTap;
+  final String? upstream;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -286,6 +295,7 @@ class _NodeCell extends ConsumerWidget {
     final compact = size == NodeCardSize.compact;
     final nested = isGroupType(proxy.type);
     final subtitle = nodeSubtitle(proxy, meta, mm);
+    final edit = !nested && supportsDialerType(meta?.type ?? proxy.type) && builtinSubtitle(proxy.name) == null ? DialerActions.of(context)?.open : null;
     final delay = ref.watch(
       getDelayProvider(proxyName: proxy.name, testUrl: group.testUrl),
     );
@@ -375,12 +385,24 @@ class _NodeCell extends ConsumerWidget {
                 ],
               ),
             ),
+            if (upstream != null && edit != null)
+              Tooltip(message: '修改前置代理 · $upstream', child: InkWell(
+                onTap: () => edit(proxy.name), borderRadius: BorderRadius.circular(12),
+                child: Container(margin: const EdgeInsets.only(top: 2), padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(color: mm.soft, borderRadius: BorderRadius.circular(10)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.link_rounded, size: 14, color: mm.accent), const SizedBox(width: 3),
+                    Flexible(child: Text(upstream!, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: mm.accent))),
+                  ]),
+                ))),
           ],
         ),
       );
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
+      onLongPress: edit == null ? null : () => edit(proxy.name),
       child: cell,
     );
   }
