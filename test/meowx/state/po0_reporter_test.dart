@@ -88,22 +88,25 @@ void main() {
 
   testWidgets('打开：立刻拉列表并上报，之后定时重拉重报', (tester) async {
     final h = _Harness(enabled: true);
-    addTearDown(h.dispose);
-    await h.reporter.refresh(force: true);
-    expect(h.fetches, 1);
-    expect(h.sends, 1);
-    expect(h.sentUrls, ['https://209.248.57.93/api/firewall/t/add?slot=1']);
-    expect(h.logs, ['po0 加白 AgentB-Exit：白名单 1/5，当前 IP 1.2.3.4']);
-    expect(h.reporter.isWatching, isTrue);
+    try {
+      await h.reporter.refresh(force: true);
+      expect(h.fetches, 1);
+      expect(h.sends, 1);
+      expect(h.sentUrls, ['https://209.248.57.93/api/firewall/t/add?slot=1']);
+      expect(h.logs, ['po0 加白 AgentB-Exit：白名单 1/5，当前 IP 1.2.3.4']);
+      expect(h.reporter.isWatching, isTrue);
 
-    // 30s 去重内的普通 refresh 不再拉
-    await h.reporter.refresh();
-    expect(h.fetches, 1);
+      // 30s 去重内的普通 refresh 不再拉
+      await h.reporter.refresh();
+      expect(h.fetches, 1);
 
-    // 定时兜底：到点重拉列表 + 重报
-    await tester.pump(h.interval);
-    expect(h.fetches, greaterThanOrEqualTo(2));
-    expect(h.sends, greaterThanOrEqualTo(2));
+      // 定时兜底：到点重拉列表 + 重报
+      await tester.pump(h.interval);
+      expect(h.fetches, greaterThanOrEqualTo(2));
+      expect(h.sends, greaterThanOrEqualTo(2));
+    } finally {
+      h.dispose();
+    }
   });
 
   test('网络变化：防抖后只报一次、不重拉列表；全 none 不报', () async {
