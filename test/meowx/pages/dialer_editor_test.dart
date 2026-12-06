@@ -24,7 +24,7 @@ void main() {
       final exit = target('local', '出口');
       final candidate = target('other', '香港前置'),
           remoteGroup = target('other', '自动入口', group: true);
-      final catalog = () => DialerCatalog([
+      DialerCatalog catalog() => DialerCatalog([
         DialerProfile(
           'local',
           '日用订阅',
@@ -45,7 +45,10 @@ void main() {
         MaterialApp(
           theme: ThemeData(platform: platform),
           builder: (context, child) => platform == TargetPlatform.windows
-              ? DesktopWindowFrame(controls: const PreviewWindowControls(), child: child!)
+              ? DesktopWindowFrame(
+                  controls: const PreviewWindowControls(),
+                  child: child!,
+                )
               : child!,
           home: Scaffold(
             body: StatefulBuilder(

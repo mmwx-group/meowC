@@ -16,7 +16,7 @@ DialerMap node(String name, {String? via, int port = 1000}) => {
   'type': 'socks5',
   'server': '127.0.0.1',
   'port': port,
-  if (via != null) 'dialer-proxy': via,
+  'dialer-proxy': ?via,
 };
 DialerMap selector(String name, List<String> members) => {
   'name': name,
@@ -157,7 +157,7 @@ void main() {
           providerMembers: {
             '本地集': [
               for (final n in ['出口', '保留'])
-                {'original': n, 'config': node('本地-' + n)},
+                {'original': n, 'config': node('本地-$n')},
             ],
           },
           overrides: {local.key: g.key},
@@ -198,12 +198,7 @@ void main() {
     };
     for (final value in [overseas.key, dialerOff, null]) {
       final cat = DialerCatalog([
-        DialerProfile(
-          'home',
-          '本地',
-          raw,
-          overrides: {if (value != null) exit.key: value},
-        ),
+        DialerProfile('home', '本地', raw, overrides: {exit.key: ?value}),
       ]);
       final output = <String, dynamic>{...raw};
       final issues = cat.apply(output, 'home');

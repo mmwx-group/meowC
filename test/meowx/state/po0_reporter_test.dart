@@ -86,8 +86,9 @@ void main() {
     h.dispose();
   });
 
-  test('打开：立刻拉列表并上报，之后定时重拉重报', () async {
+  testWidgets('打开：立刻拉列表并上报，之后定时重拉重报', (tester) async {
     final h = _Harness(enabled: true);
+    addTearDown(h.dispose);
     await h.reporter.refresh(force: true);
     expect(h.fetches, 1);
     expect(h.sends, 1);
@@ -100,10 +101,9 @@ void main() {
     expect(h.fetches, 1);
 
     // 定时兜底：到点重拉列表 + 重报
-    await h.tick();
+    await tester.pump(h.interval);
     expect(h.fetches, greaterThanOrEqualTo(2));
     expect(h.sends, greaterThanOrEqualTo(2));
-    h.dispose();
   });
 
   test('网络变化：防抖后只报一次、不重拉列表；全 none 不报', () async {

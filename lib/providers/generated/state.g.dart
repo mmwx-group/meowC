@@ -1454,7 +1454,7 @@ class _GetProxyNameProviderElement extends AutoDisposeProviderElement<String?>
 }
 
 String _$getSelectedProxyNameHash() =>
-    r'09dce460ed393605ce2d4ad9f975a19b366e8818';
+    r'4ed671cbb57bcdb6b327d66e4f053fcdc14d7f47';
 
 /// See also [getSelectedProxyName].
 @ProviderFor(getSelectedProxyName)
