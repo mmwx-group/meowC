@@ -103,6 +103,49 @@ String stripDnsSuffix(String dns) {
   return dns.substring(0, hashIndex);
 }
 
+final _dottedQuad = RegExp(r'^[0-9]+(?:\.[0-9]+){3}\.?$');
+const _dnsTransports = {'udp', 'tcp', 'tls', 'http', 'https', 'quic'};
+
+String? _invalidDnsIPv4Host(String server) {
+  final uri = Uri.tryParse(server.contains('://') ? server : 'udp://$server');
+  if (uri == null || !_dnsTransports.contains(uri.scheme)) return null;
+  final host = uri.host;
+  if (!_dottedQuad.hasMatch(host)) return null;
+  try {
+    Uri.parseIPv4Address(host.endsWith('.') ? host.substring(0, host.length - 1) : host);
+    return null;
+  } on FormatException {
+    return host;
+  }
+}
+
+Iterable<String> dnsUpstreamWarnings(Map<Object?, Object?> dns) sync* {
+  if (dns['enable'] != true) return;
+  for (final field in const [
+    'default-nameserver', 'nameserver', 'fallback', 'proxy-server-nameserver',
+    'direct-nameserver', 'nameserver-policy', 'proxy-server-nameserver-policy',
+  ]) {
+    final value = dns[field];
+    final entries = value is Map ? value.values : [value];
+    final reported = <String>{};
+    for (final entry in entries) {
+      final servers = entry is List ? entry : [entry];
+      for (final server in servers.whereType<String>()) {
+        final host = _invalidDnsIPv4Host(server);
+        if (host != null && reported.add(host)) {
+          yield 'dns.$field 中的 DNS 服务器 $host 的 IPv4 地址格式有误';
+        }
+      }
+    }
+  }
+}
+
+String? _inheritedNameserver(Object? value) {
+  if (value is! String || _invalidDnsIPv4Host(value) != null) return null;
+  final stripped = stripDnsSuffix(value);
+  return stripped.isEmpty ? null : stripped;
+}
+
 List<dynamic> applyHostsToProxies(List<dynamic> proxies, Map<String, dynamic>? hosts) {
   if (hosts == null || hosts.isEmpty) return proxies;
 
@@ -211,8 +254,8 @@ void applyDnsNodeOverride(
 
   final privateDNS = <String>{};
   for (final dns in [...(originalDns['nameserver'] as List? ?? const []), ...proxyServerNameservers]) {
-    final stripped = stripDnsSuffix(dns.toString());
-    if (stripped.isNotEmpty && !isCommonDns(stripped)) {
+    final stripped = _inheritedNameserver(dns);
+    if (stripped != null && !isCommonDns(stripped)) {
       privateDNS.add(stripped);
     }
   }
@@ -231,9 +274,9 @@ void applyDnsNodeOverride(
 
     final value = entry.value;
     final strippedValue = value is List
-        ? value.map((item) => stripDnsSuffix(item.toString())).where((item) => item.isNotEmpty).toList()
-        : stripDnsSuffix(value.toString());
-    if (strippedValue is List && strippedValue.isEmpty) continue;
+        ? value.map(_inheritedNameserver).nonNulls.toList()
+        : _inheritedNameserver(value);
+    if (strippedValue == null || (strippedValue is List && strippedValue.isEmpty)) continue;
 
     for (final pattern in matched) {
       proxyServerPolicy[pattern] = strippedValue;

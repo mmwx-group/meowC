@@ -594,6 +594,12 @@ class GlobalState {
 
   Future<SetupParams> getSetupParams({required ClashConfig pathConfig}) async {
     final clashConfig = await patchRawConfig(patchConfig: pathConfig);
+    final dns = clashConfig['dns'];
+    if (dns is Map) {
+      for (final warning in dnsUpstreamWarnings(dns)) {
+        commonPrint.log(warning);
+      }
+    }
     await _writeRunningConfig(clashConfig);
     return SetupParams(
       selectedMap: config.currentProfile?.selectedMap ?? {},

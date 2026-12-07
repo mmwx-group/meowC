@@ -2,6 +2,58 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:bett_box/common/dns_override.dart';
 
 void main() {
+  group('订阅中的节点 DNS', () {
+    const invalid = 'https://114.114.1114.114:443/dns-query';
+    const localResolver = 'https://doh.example/dns-query#DIRECT';
+
+    test('订阅上游的 IPv4 越界时保留用户选择的节点 DNS', () {
+      final dns = <String, dynamic>{'proxy-server-nameserver': [localResolver]};
+      applyDnsNodeOverride({'dns': dns}, originalDns: {
+        'nameserver': [invalid],
+        'proxy-server-nameserver': ['114.114.1114.114:53#DIRECT'],
+      });
+      expect(dns['proxy-server-nameserver'], [localResolver]);
+    });
+
+    test('逐项处理策略和私有 DNS，保留合法的域名、IPv6 和特殊解析器', () {
+      const valid = ['https://114.114.1114.114.example/dns-query', 'tls://[2001:db8::1]', 'ts://114.114.1114.114'];
+      final dns = <String, dynamic>{};
+      applyDnsNodeOverride({
+        'dns': dns,
+        'proxies': [
+          {'server': 'a.example'},
+          {'server': 'b.example'},
+        ],
+      }, originalDns: {
+        'nameserver': [invalid, ...valid],
+        'nameserver-policy': {'a.example': invalid},
+        'proxy-server-nameserver-policy': {'b.example': [invalid, localResolver]},
+      });
+      expect(dns['proxy-server-nameserver'], valid);
+      expect(dns['proxy-server-nameserver-policy'], {'b.example': [localResolver]});
+    });
+
+    test('生效配置中的坏地址按字段提示，不输出凭据或误报域名路径', () {
+      final dns = {
+        'enable': true,
+        'nameserver': [localResolver, 'https://dns.example/path/114.114.1114.114'],
+        'fallback': ['1.1.1.1', 'tls://[2001:db8::1]:853', 'system', 'dhcp://114.114.1114.114'],
+        'nameserver-policy': {
+          '+.example': [
+            'https://user:password@114.114.1114.114/dns-query?token=secret',
+            invalid,
+          ],
+        },
+      };
+      final warnings = dnsUpstreamWarnings(dns).toList();
+      expect(warnings, hasLength(1));
+      expect(warnings.single, contains('dns.nameserver-policy'));
+      expect(warnings.single, contains('114.114.1114.114'));
+      expect(warnings.single, isNot(anyOf(contains('password'), contains('secret'))));
+      expect(dnsUpstreamWarnings({...dns, 'enable': false}), isEmpty);
+    });
+  });
+
   group('splitPolicyKey', () {
     test('普通域名键按逗号拆，去首尾空白、空项丢掉', () {
       expect(splitPolicyKey('www.a.com,+.b.cn'), ['www.a.com', '+.b.cn']);
