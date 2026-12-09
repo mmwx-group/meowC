@@ -295,7 +295,7 @@ Future<void> showLoginSheet(BuildContext context, WidgetRef ref, {required void 
               if (twoFactorToken == null) ...[
                 TextField(
                   controller: host,
-                  decoration: const InputDecoration(labelText: '主控地址', hintText: 'https://panel.example.com'),
+                  decoration: const InputDecoration(labelText: '用户入口或主控地址', hintText: 'https://panel.example.com'),
                   keyboardType: TextInputType.url,
                 ),
                 const SizedBox(height: 8),

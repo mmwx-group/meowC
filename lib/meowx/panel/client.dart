@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:bett_box/common/common.dart';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'crypto.dart';
@@ -18,7 +19,7 @@ typedef PanelFirewallTarget = ({Uri url, bool enabled});
 /// 自带直连 HttpClient（不走 Bettbox 全局 HttpOverrides 的本地代理，避免 Windows 系统代理模式下成环）。
 class PanelClient {
   PanelClient(String base, {Dio? dio, CertCache? cache})
-    : base = _normalize(base),
+    : base = panelLoginBase(base) ?? (throw const PanelException('请输入有效的用户入口或主控地址')),
       _dio = dio ?? _directDio(),
       _cache = cache ?? const PrefsCertCache();
 
@@ -33,13 +34,10 @@ class PanelClient {
 
   String get host => Uri.parse(base).host;
 
-  static String _normalize(String s) {
-    var b = s.trim();
-    if (!b.startsWith('http://') && !b.startsWith('https://')) b = 'https://$b';
-    while (b.endsWith('/')) {
-      b = b.substring(0, b.length - 1);
-    }
-    return b;
+  // 默认端口沿用已保存的域名缓存。其他端口可能连接到持有不同密钥的服务。
+  String get _certCacheKey {
+    final uri = Uri.parse(base);
+    return uri.hasPort ? uri.authority : uri.host;
   }
 
   static Dio _directDio() {
@@ -146,7 +144,7 @@ class PanelClient {
   /// 主控 X25519 公钥：缓存命中即用（后台重拉），否则拉取 `/api/secure/cert` 验签后缓存。
   Future<Uint8List> masterPub({bool refresh = false}) async {
     if (_masterPub != null && !refresh) return _masterPub!;
-    final cached = refresh ? null : await _cache.read(host);
+    final cached = refresh ? null : await _cache.read(_certCacheKey);
     if (cached != null) {
       _masterPub = cached;
       // 后台刷新，失败不影响本次
@@ -179,7 +177,7 @@ class PanelClient {
     }
     if (res.statusCode != 200 || res.data is! Map) {
       // 主控出错时回的一定是 JSON；出错码配上非 JSON（HTML 页 / 空）是主控前面的 CDN / 反代回的，主控本身没答
-      final reason = res.statusCode != 200 && res.data is! Map
+      final reason = res.data is! Map
           ? '应答不是来自主控（多半是主控前面的 CDN / 反向代理），请确认主控地址与反代设置'
           : certErrorReason(res.data);
       throw PanelException('无法获取主控证书（HTTP ${res.statusCode}）${reason.isEmpty ? '' : '：$reason'}');
@@ -193,7 +191,7 @@ class PanelClient {
       String v => int.tryParse(v) ?? 0,
       _ => 0,
     };
-    await _cache.write(host, pub, expire);
+    await _cache.write(_certCacheKey, pub, expire);
     return pub;
   }
 
@@ -213,7 +211,14 @@ class PanelClient {
     Map<String, dynamic> payload = const {},
     String? token,
   }) async {
-    final pub = await masterPub();
+    return _sendRpc(path, method, payload, token, await masterPub(),
+        refreshOnRejection: path == '/login' || path.startsWith('/login/'));
+  }
+
+  Future<({int status, Map<String, dynamic> body})> _sendRpc(
+    String path, String method, Map<String, dynamic> payload, String? token, Uint8List pub, {
+    required bool refreshOnRejection,
+  }) async {
     final inner = <String, dynamic>{
       ...payload,
       'path': path,
@@ -253,15 +258,27 @@ class PanelClient {
       throw PanelException('无法连接主控：${e.message ?? e.type.name}');
     }
     final body = res.data ?? const [];
-    if (body.length < 12 + 16) {
-      throw PanelException('主控响应异常（HTTP ${res.statusCode}）');
-    }
     final Uint8List plain;
     try {
       plain = await MeowCrypto.openRpcResponse(ephemeral: ephemeral, masterPub: pub, body: body, key: keys.s2c);
     } catch (_) {
+      final contentType = res.headers[Headers.contentTypeHeader]?.firstOrNull?.split(';').first.trim().toLowerCase();
+      if (refreshOnRejection && res.statusCode == 400 && contentType == 'application/json' && _badEnvelope(body)) {
+        // 主控在分发前拒绝了旧密钥，一次性码尚未兑换。仅用重新验签且已变更的密钥再发一次。
+        final fresh = await masterPub(refresh: true);
+        if (!listEquals(pub, fresh)) {
+          return _sendRpc(path, method, payload, token, fresh, refreshOnRejection: false);
+        }
+        throw const PanelException('主控拒绝了加密请求，请检查用户入口是否连接到同一台主控');
+      }
+      if (contentType == 'text/html') {
+        throw PanelException('$base/api/secure/rpc 返回了网页（HTTP ${res.statusCode}），请检查用户入口的反向代理');
+      }
+      if (body.length < 12 + 16) {
+        throw PanelException('主控响应异常（HTTP ${res.statusCode}）');
+      }
       // 主控可能换了密钥：丢弃缓存证书重拉一次
-      await _cache.clear(host);
+      await _cache.clear(_certCacheKey);
       _masterPub = null;
       throw PanelException('主控响应无法解密，请重试');
     }
@@ -275,6 +292,15 @@ class PanelClient {
     }
     if (decoded is Map) return (status: status, body: decoded.cast<String, dynamic>());
     return (status: status, body: <String, dynamic>{'data': decoded});
+  }
+
+  static bool _badEnvelope(List<int> body) {
+    try {
+      final error = json.decode(utf8.decode(body));
+      return error is Map && error['error'] == 'bad envelope';
+    } on FormatException {
+      return false;
+    }
   }
 
   static String _uuid() {

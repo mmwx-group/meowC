@@ -191,15 +191,29 @@ class NodeMedal {
   }
 }
 
+/// 浏览器里的用户门户和扫码登录共用一套地址整理规则，保留自定义部署的路径前缀。
+String? panelLoginBase(String raw) {
+  final input = raw.trim();
+  final hasScheme = RegExp(r'^[a-z][a-z0-9+.-]*://', caseSensitive: false).hasMatch(input);
+  final uri = Uri.tryParse(hasScheme ? input : 'https://$input');
+  if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http') ||
+      uri.host.isEmpty || uri.userInfo.isNotEmpty || uri.host.contains(' ')) {
+    return null;
+  }
+  const pages = {
+    'login', 'app-login', 'change-password', 'settings', 'nodes', 'packages', 'subscription',
+    'subscribe-files', 'user-exits', 'user', 'dashboard', 'subscriptions', 'x', 't', 'api',
+  };
+  final prefix = uri.pathSegments.takeWhile((part) => !pages.contains(part)).where((part) => part.isNotEmpty);
+  return Uri.parse(uri.origin).replace(pathSegments: prefix).toString();
+}
+
 /// 深链解析：`miaomiaowu://login?host=<base>&code=<一次性码>`（host 缺 scheme 补 https）。
 ({String base, String code})? parseLoginLink(Uri uri) {
   if (uri.scheme != 'miaomiaowu' || uri.host != 'login') return null;
-  var host = uri.queryParameters['host'] ?? '';
+  final base = panelLoginBase(uri.queryParameters['host'] ?? '');
   final code = uri.queryParameters['code'] ?? '';
-  if (host.isEmpty || code.isEmpty) return null;
-  if (!host.startsWith('http://') && !host.startsWith('https://')) host = 'https://$host';
-  if (host.endsWith('/')) host = host.substring(0, host.length - 1);
-  return (base: host, code: code);
+  return base == null || code.isEmpty ? null : (base: base, code: code);
 }
 
 /// 主控开了哪些「节点附加信息」功能：没开的既不调接口也不显示图标。
