@@ -31,6 +31,7 @@ class Po0Reporter {
     required this.isEnabled,
     required this.fetchServers,
     this.customServers,
+    this.panelOverrides,
     required this.send,
     required this.connectivity,
     this.currentConnectivity,
@@ -50,6 +51,9 @@ class Po0Reporter {
 
   /// 用户自己添加的条目（每次 refresh 现取），追加在主控列表之后、按上报地址去重
   final List<Po0CustomServer> Function()? customServers;
+
+  /// 主控条目的本机覆盖（键见 [Po0Server.overrideKey]，每次重算现取）：改地址 / token / 槽位、关掉单台
+  final Map<String, Po0PanelOverride> Function()? panelOverrides;
 
   /// 交给核心直连 POST，返回核心的 JSON 数组原文
   final Future<String> Function(List<String> urls) send;
@@ -139,7 +143,7 @@ class Po0Reporter {
     }
     // 拉列表期间开关被关掉（stop 已经清过）：别再把列表和定时器装回去
     if (!isEnabled()) return;
-    final merged = mergePo0Servers(panel ?? const [], customServers?.call() ?? const []);
+    final merged = _merge(panel ?? const []);
     // 没登录、也没有自己添加的：停掉
     if (panel == null && merged.isEmpty) {
       stop();
@@ -154,6 +158,29 @@ class Po0Reporter {
     if (_servers.isEmpty) return;
     _ensureWatchers();
     await report();
+  }
+
+  List<Po0Server> _merge(List<Po0Server> panel) =>
+      mergePo0Servers(panel, customServers?.call() ?? const [], overrides: panelOverrides?.call() ?? const {});
+
+  /// 主控条目的本机覆盖改了：不重拉主控列表，用手上那份重算上报目标、直连规则与结论；多出了新的上报地址
+  /// （地址 / token / 槽位改了、重新启用、恢复主控配置）时立刻报一次，只是关掉一台不报。
+  /// 拉列表在飞时排在它后面再来一趟；还没拉过（或已停掉）时照 refresh 走。
+  Future<void> reapplyOverrides() {
+    if (!isEnabled()) return Future.value();
+    final inFlight = _refreshing;
+    if (inFlight != null) {
+      _refreshAgain = true;
+      return inFlight;
+    }
+    if (_refreshedAt == null) return refresh(force: true);
+    final before = {for (final s in _servers) s.url};
+    _servers = _merge(_panelServers);
+    _setDirectHosts(po0DirectHosts(_servers));
+    _record(const {});
+    if (_servers.isEmpty) return Future.value();
+    _ensureWatchers();
+    return _servers.any((s) => !before.contains(s.url)) ? report() : Future.value();
   }
 
   /// 用当前列表上报一次；在飞时合并成再报一次。开关关着不报。
@@ -230,7 +257,12 @@ class Po0Reporter {
   void _setPanelServers(List<Po0Server> panel) {
     final same =
         panel.length == _panelServers.length &&
-        panel.indexed.every((e) => e.$2.url == _panelServers[e.$1].url && e.$2.name == _panelServers[e.$1].name);
+        panel.indexed.every(
+          (e) =>
+              e.$2.url == _panelServers[e.$1].url &&
+              e.$2.name == _panelServers[e.$1].name &&
+              e.$2.overrideKey == _panelServers[e.$1].overrideKey,
+        );
     _panelServers = panel;
     if (!same) onPanelServers?.call(panel);
   }
@@ -319,6 +351,7 @@ final po0ReporterProvider = Provider<Po0Reporter>((ref) {
       return client.po0Servers(token);
     },
     customServers: () => ref.read(meowSettingProvider).po0Custom,
+    panelOverrides: () => ref.read(meowSettingProvider).po0PanelOverrides,
     send: (urls) => clashCore.clashInterface.invoke<String>(
       method: ActionMethod.meowPo0Report,
       data: json.encode({'urls': urls}),
@@ -346,5 +379,6 @@ final po0ReporterProvider = Provider<Po0Reporter>((ref) {
 /// 每台 po0 上一次的结论（只在内存里；po0 服务器页每行的结果与槽位气泡）。键 = 上报地址。
 final po0ResultsProvider = StateProvider<Map<String, Po0Result>>((ref) => const {});
 
-/// 主控下发的 po0 服务器（只在内存里，开关开着、拉到列表后才有；po0 服务器页列出它们的名字与结论）。
+/// 主控下发的 po0 服务器的原始条目（没套本机覆盖；只在内存里，开关开着、拉到列表后才有）。
+/// po0 服务器页列出它们、套上 `po0PanelOverrides` 显示与编辑。
 final po0PanelServersProvider = StateProvider<List<Po0Server>>((ref) => const []);

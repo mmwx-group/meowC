@@ -1,5 +1,6 @@
 import 'package:bett_box/models/meow.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../panel/po0.dart';
@@ -13,9 +14,10 @@ import 'whitelist_widgets.dart';
 
 /// 自定义 po0 服务器：用户自己添加的加白目标（地址 + token + 可选备注），本机偏好、退出登录不清。
 /// 列表里 token 只显示脱敏写法，完整 token 只在添加时的输入框里出现。点一行改备注（改备注不触发上报）。
-/// 开关开着、拉到主控列表时，上面另列主控登记的服务器（只读，显示主控给的名字）。每台都带上一次加白的结果，
+/// 开关开着、拉到主控列表时，上面另列主控登记的服务器（显示主控给的名字）：点一行在本机修改地址 / token / 槽位或关掉这一台
+/// （本机覆盖，不回写主控；规格：MeowX 仓库 Design/po0-panel-override.md）。每台都带上一次加白的结果，
 /// 行尾的盾牌钮点开槽位气泡（规格：MeowX 仓库 Design/po0-ggy-results.md）。
-/// 增删后由 MeowRoot 的 po0 监听统一处理：开关开着就立刻重算列表、上报一次、更新直连规则。
+/// 增删 / 修改后由 MeowRoot 的 po0 监听统一处理：开关开着就立刻重算列表、更新直连规则，有新的上报地址就上报一次。
 class Po0ServersPage extends ConsumerWidget {
   const Po0ServersPage({super.key});
 
@@ -24,6 +26,7 @@ class Po0ServersPage extends ConsumerWidget {
     final list = ref.watch(meowSettingProvider.select((s) => s.po0Custom));
     final enabled = ref.watch(meowSettingProvider.select((s) => s.po0Enabled));
     final panel = ref.watch(po0PanelServersProvider);
+    final overrides = ref.watch(meowSettingProvider.select((s) => s.po0PanelOverrides));
     final results = ref.watch(po0ResultsProvider);
     final mm = context.mm;
     final conflict = results.values.any((r) => r.kind == Po0ResultKind.slotConflict);
@@ -40,17 +43,7 @@ class Po0ServersPage extends ConsumerWidget {
               if (panel.isNotEmpty) ...[
                 MeSection(
                   title: '主控登记的服务器',
-                  children: [
-                    for (final s in panel)
-                      WhitelistItemRow(
-                        title: s.name.isEmpty ? po0UrlLabel(s.url) : s.name,
-                        monoTitle: s.name.isEmpty,
-                        subtitle: s.name.isEmpty ? null : po0UrlLabel(s.url),
-                        result: po0ResultLine(results[s.url]),
-                        tone: po0Tone(results[s.url]),
-                        actions: [Po0SlotButton(url: s.url, title: s.name.isEmpty ? po0UrlLabel(s.url) : s.name)],
-                      ),
-                  ],
+                  children: [for (final s in panel) _panelRow(context, ref, s, overrides[s.overrideKey], results)],
                 ),
                 const SizedBox(height: 12),
               ],
@@ -77,7 +70,161 @@ class Po0ServersPage extends ConsumerWidget {
               ? '与主控登记的服务器一起，每 10 分钟及网络变化时上报本机出口 IP；没登录也会上报这里的服务器。点一行可以改备注，盾牌按钮查看这台 po0 的白名单槽位。'
               : '「po0 加白」开关未打开，打开后才会上报这里的服务器。',
         ),
+        if (panel.isNotEmpty) const MeCaption('点主控登记的服务器可以在本机修改地址、token、槽位或关掉这一台，只影响这台设备的上报，不改主控。'),
       ],
+    );
+  }
+
+  /// 主控登记的一台：套上本机覆盖显示；改过地址 / token / 槽位的标「已修改」，本机关掉的整行变灰、标「已关闭」、不显示结论。
+  Widget _panelRow(
+    BuildContext context,
+    WidgetRef ref,
+    Po0Server s,
+    Po0PanelOverride? o,
+    Map<String, Po0Result> results,
+  ) {
+    final applied = po0ApplyOverride(s, o);
+    final off = o?.enabled == false;
+    final label = po0UrlLabel(applied.url);
+    final title = s.name.isEmpty ? label : s.name;
+    final r = off ? null : results[applied.url];
+    return WhitelistItemRow(
+      title: title,
+      monoTitle: s.name.isEmpty,
+      subtitle: s.name.isEmpty ? null : label,
+      tags: [if (po0OverrideModifies(o)) '已修改', if (off) '已关闭'],
+      dimmed: off,
+      result: off ? '已关闭，不上报' : po0ResultLine(r),
+      tone: po0Tone(r),
+      onTap: () => _editPanel(context, ref, s),
+      actions: [if (!off) Po0SlotButton(url: applied.url, title: title)],
+    );
+  }
+
+  /// 在本机修改主控登记的一台：启用开关、地址、token（密码框）、槽位，每栏下面写主控给的原值（token 脱敏）作参照。
+  /// 与主控相同的栏不记覆盖（全都相同 = 删掉这条覆盖）；有覆盖时底部给「恢复主控配置」。校验不过就地提示、不保存。
+  Future<void> _editPanel(BuildContext context, WidgetRef ref, Po0Server s) async {
+    final key = s.overrideKey;
+    final o = ref.read(meowSettingProvider).po0PanelOverrides[key];
+    final applied = po0ApplyOverride(s, o);
+    final panelAddress = po0UrlAddress(s.url) ?? '';
+    final address = TextEditingController(text: po0UrlAddress(applied.url) ?? panelAddress);
+    final token = TextEditingController(text: applied.token);
+    final slot = TextEditingController(text: applied.slot?.toString() ?? '');
+    var enabled = o?.enabled != false;
+    String? addressErr, tokenErr, slotErr;
+    void save(Po0PanelOverride? next) => ref.read(meowSettingProvider.notifier).updateState((st) {
+      final m = Map.of(st.po0PanelOverrides);
+      if (next == null) {
+        m.remove(key);
+      } else {
+        m[key] = next;
+      }
+      return st.copyWith(po0PanelOverrides: m);
+    });
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => AlertDialog(
+          // 横屏弹键盘时高度不够：整体可滚，别把输入框压到按钮上
+          scrollable: true,
+          title: Text(s.name.isEmpty ? '修改主控登记的 po0' : s.name),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '只改这台设备的上报，不改主控。',
+                style: TextStyle(fontSize: MeowFont.footnote, color: ctx.mm.t2),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('启用'),
+                subtitle: const Text('关掉后这一台不上报、不加直连规则'),
+                value: enabled,
+                onChanged: (v) => setState(() => enabled = v),
+              ),
+              TextField(
+                controller: address,
+                autocorrect: false,
+                keyboardType: TextInputType.url,
+                decoration: InputDecoration(
+                  labelText: '加白服务器地址',
+                  helperText: '主控：$panelAddress',
+                  helperMaxLines: 2,
+                  errorText: addressErr,
+                  errorMaxLines: 3,
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: token,
+                obscureText: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                keyboardType: TextInputType.visiblePassword,
+                decoration: InputDecoration(
+                  labelText: 'Token',
+                  hintText: 'pgnfw_…（不带 @槽位）',
+                  helperText: '主控：${maskPo0Token(s.token)}',
+                  errorText: tokenErr,
+                  errorMaxLines: 3,
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: slot,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(2)],
+                decoration: InputDecoration(
+                  labelText: '槽位（可选）',
+                  hintText: '0–99，留空 = 不带槽位',
+                  helperText: '主控：${s.slot == null ? '不带槽位' : '槽位 ${s.slot}'}',
+                  errorText: slotErr,
+                  errorMaxLines: 2,
+                ),
+              ),
+              if (o != null) ...[
+                const SizedBox(height: 8),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    icon: const Icon(Icons.restore_rounded, size: 18),
+                    label: const Text('恢复主控配置'),
+                    onPressed: () {
+                      save(null);
+                      Navigator.of(ctx).pop();
+                    },
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('取消')),
+            FilledButton(
+              onPressed: () {
+                final (addr, ae) = parsePo0Address(address.text);
+                final t = token.text.trim();
+                // 与主控相同的 token 不用再校验（老主控可能没给 token）
+                final te = t == s.token ? null : validatePo0PanelToken(t);
+                final (n, se) = parsePo0Slot(slot.text);
+                if (ae != null || te != null || se != null) {
+                  setState(() {
+                    addressErr = ae;
+                    tokenErr = te;
+                    slotErr = se;
+                  });
+                  return;
+                }
+                save(po0OverrideFromEdit(s, address: addr!, token: t, slot: n, enabled: enabled));
+                Navigator.of(ctx).pop();
+              },
+              child: const Text('保存'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

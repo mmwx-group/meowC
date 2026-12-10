@@ -7,11 +7,22 @@ import 'package:flutter/foundation.dart';
 /// 用户在主控里登记的 po0 服务器（独立的防火墙白名单服务）：客户端把本机出口 IP POST 到 [url] 加白。
 /// 客户端里自己添加的条目也经 [po0CustomTarget] 转成它，一起上报。
 class Po0Server {
-  const Po0Server({required this.serverId, required this.name, required this.ip, required this.token, required this.url, this.slot});
+  const Po0Server({
+    required this.serverId,
+    required this.name,
+    required this.ip,
+    required this.token,
+    required this.url,
+    this.slot,
+    this.address = '',
+    this.panelHost = '',
+  });
 
   final int serverId;
   final String name;
   final String ip;
+
+  /// `pgnfw_…`（主控给的不含 `@槽位`）
   final String token;
 
   /// 固定槽位，主控没设时为 null。
@@ -20,8 +31,18 @@ class Po0Server {
   /// 主控已拼好的完整上报地址（IPv6 已加方括号、有槽位时带 `?slot=N`），直接 POST。
   final String url;
 
+  /// 管理员配的「加白地址」（规范形式），没配时为空串（此时 [url] 按服务器 IP 拼）
+  final String address;
+
+  /// 拉这份列表的主控的主机名（小写），本机覆盖的键用它（见 [overrideKey]）；自己添加的条目为空串
+  final String panelHost;
+
+  /// 本机覆盖的键：`<主控主机名>#<server_id>`，server_id 缺失或为 0 时 `<主控主机名>#url:<url>`
+  String get overrideKey => po0PanelKey(panelHost, serverId, url);
+
   /// 解析 `GET /user/po0-servers` 的应答：`{"success":true,"servers":[...]}`；没有服务器 / 形状不对 → 空列表。
-  static List<Po0Server> parse(dynamic json) {
+  /// [panelHost] 是拉列表用的主控主机名，记进每一条（本机覆盖按它认）。
+  static List<Po0Server> parse(dynamic json, {String panelHost = ''}) {
     if (json is! Map || json['success'] != true || json['servers'] is! List) return const [];
     final out = <Po0Server>[];
     for (final s in json['servers'] as List) {
@@ -36,6 +57,8 @@ class Po0Server {
           token: s['token']?.toString() ?? '',
           slot: _int(s['slot']),
           url: url,
+          address: s['address']?.toString() ?? '',
+          panelHost: panelHost.toLowerCase(),
         ),
       );
     }
@@ -213,13 +236,102 @@ Po0Server? po0CustomTarget(Po0CustomServer c) {
   );
 }
 
-/// 上报目标 = 主控下发的 + 自己添加的（追加在后），按上报地址去重、保持顺序。
-List<Po0Server> mergePo0Servers(List<Po0Server> panel, List<Po0CustomServer> custom) {
+/// 上报目标 = 主控下发的（套上本机覆盖 [overrides]，关掉的不要）+ 自己添加的（追加在后），按上报地址去重、保持顺序。
+List<Po0Server> mergePo0Servers(
+  List<Po0Server> panel,
+  List<Po0CustomServer> custom, {
+  Map<String, Po0PanelOverride> overrides = const {},
+}) {
   final seen = <String>{};
   return [
-    for (final s in [...panel, ...custom.map(po0CustomTarget).nonNulls])
+    for (final s in [
+      ...panel.map((s) => po0PanelTarget(s, overrides[s.overrideKey])).nonNulls,
+      ...custom.map(po0CustomTarget).nonNulls,
+    ])
       if (seen.add(s.url)) s,
   ];
+}
+
+// ---- 主控下发的 po0 服务器在本机修改（各端统一规格：MeowX 仓库 Design/po0-panel-override.md） ----
+
+const po0PanelTokenInvalidMessage = 'token 格式不合法：应为 pgnfw_ 开头，后面 4–200 个字母、数字、_ 或 -';
+const po0PanelTokenSlotMessage = 'token 不要带 @槽位，槽位填在下面一栏';
+const po0SlotInvalidMessage = '槽位是 0–99 的整数，留空 = 不带槽位';
+
+/// 本机覆盖的键（规格 §2）：`<主控主机名>#<server_id>`；server_id 缺失或为 0 时退回 `<主控主机名>#url:<url>`。
+/// 带上主控主机名：换一个主控登录时 ID 不会撞上别家的覆盖。
+String po0PanelKey(String panelHost, int serverId, String url) {
+  final host = panelHost.toLowerCase();
+  return serverId == 0 ? '$host#url:$url' : '$host#$serverId';
+}
+
+/// 上报地址里的 `主机[:端口]`（规范形式，同 [normalizePo0Address]）；取不出返回 null。
+String? po0UrlAddress(String url) {
+  final uri = Uri.tryParse(url);
+  if (uri == null || uri.host.isEmpty) return null;
+  final host = uri.host.contains(':') ? '[${uri.host}]' : uri.host;
+  return normalizePo0Address(uri.hasPort ? '$host:${uri.port}' : host);
+}
+
+/// 覆盖改了地址 / token / 槽位中的任何一样（列表里标「已修改」）
+bool po0OverrideModifies(Po0PanelOverride? o) => o != null && (o.address != null || o.token != null || o.slot != null);
+
+/// 套上覆盖后的这一台（不看开关）：没改地址 / token / 槽位时原样返回主控那条（上报地址不重拼，免得拼法细节和主控不一致）；
+/// 改了就按自定义 po0 同一拼法重拼：地址 = 覆盖 ?? 主控 url 里的主机[:端口]，token = 覆盖 ?? 主控 token，
+/// 槽位 = 覆盖（-1 → 不带）?? 主控槽位。地址或 token 取不出时原样返回。
+Po0Server po0ApplyOverride(Po0Server s, Po0PanelOverride? o) {
+  if (o == null || !po0OverrideModifies(o)) return s;
+  final address = o.address ?? po0UrlAddress(s.url);
+  final token = o.token ?? s.token;
+  if (address == null || token.isEmpty) return s;
+  final pick = o.slot;
+  final slot = pick == null ? s.slot : (pick < 0 ? null : pick);
+  return Po0Server(
+    serverId: s.serverId,
+    name: s.name,
+    ip: s.ip,
+    token: token,
+    slot: slot,
+    url: po0ReportUrl(address, slot == null ? token : '$token@$slot'),
+    address: s.address,
+    panelHost: s.panelHost,
+  );
+}
+
+/// 真正拿去上报、加直连规则的这一台：覆盖里 `enabled == false` 的 → null（不报、不加直连规则，列表里照常显示）。
+Po0Server? po0PanelTarget(Po0Server s, Po0PanelOverride? o) => o?.enabled == false ? null : po0ApplyOverride(s, o);
+
+/// 编辑页保存（规格 §3）：与主控值相同的字段不记，全都相同 → null（删掉这条覆盖）。
+/// [address] 须已规范化、[token] 须已校验（不带 `@槽位`）；[slot] 为 null = 不带槽位：主控给了槽位时记成 -1，没给就不记。
+Po0PanelOverride? po0OverrideFromEdit(
+  Po0Server s, {
+  required String address,
+  required String token,
+  required int? slot,
+  required bool enabled,
+}) {
+  final o = Po0PanelOverride(
+    address: address == po0UrlAddress(s.url) ? null : address,
+    token: token == s.token ? null : token,
+    slot: slot == s.slot ? null : (slot ?? -1),
+    enabled: enabled ? null : false,
+  );
+  return o == const Po0PanelOverride() ? null : o;
+}
+
+/// 主控条目的 token 输入：规则同自定义 po0，但不带 `@槽位`（槽位单独一栏）；合法返回 null。
+String? validatePo0PanelToken(String input) {
+  final t = input.trim();
+  if (t.isEmpty) return po0TokenEmptyMessage;
+  if (t.contains('@')) return po0PanelTokenSlotMessage;
+  return validatePo0Token(t) == null ? null : po0PanelTokenInvalidMessage;
+}
+
+/// 槽位输入：空 = 不带槽位 `(null, null)`；0–99 的整数 `(n, null)`；其它 `(null, 提示)`。
+(int?, String?) parsePo0Slot(String input) {
+  final t = input.trim();
+  if (t.isEmpty) return (null, null);
+  return RegExp(r'^[0-9]{1,2}$').hasMatch(t) ? (int.parse(t), null) : (null, po0SlotInvalidMessage);
 }
 
 /// po0 服务器的主机列表（给直连规则用）：取上报地址的 host（Uri.host 已去掉 IPv6 方括号、转小写），解析不出才退回 `ip` 字段。

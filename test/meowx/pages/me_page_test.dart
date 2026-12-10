@@ -807,6 +807,87 @@ void main() {
     expect(find.text('pgnfw_••••2222'), findsOneWidget);
   });
 
+  testWidgets('po0 服务器页：主控登记的一台可在本机修改（地址 / token / 槽位 / 启用），标「已修改」「已关闭」，可恢复主控配置', (tester) async {
+    // 只用假 token
+    const panelUrl = 'https://203.0.113.9/api/firewall/pgnfw_FAKEpanel0001111/add?slot=2';
+    const server = Po0Server(
+      serverId: 1,
+      name: 'AgentB-Exit',
+      ip: '203.0.113.9',
+      token: 'pgnfw_FAKEpanel0001111',
+      url: panelUrl,
+      slot: 2,
+      panelHost: 'panel.example.com',
+    );
+    await _pump(
+      tester,
+      const Po0ServersPage(),
+      size: const Size(360, 1400),
+      overrides: [
+        ..._overrides(meow: const MeowSettings(po0Enabled: true)),
+        po0PanelServersProvider.overrideWith((ref) => const [server]),
+      ],
+    );
+    Map<String, Po0PanelOverride> saved() => _container(tester, Po0ServersPage).read(meowSettingProvider).po0PanelOverrides;
+    final fields = find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField));
+    expect(find.text('已修改'), findsNothing);
+
+    // 打开：各栏是当前值，下面写主控原值（token 脱敏），token 是密码框；没有覆盖时不给「恢复主控配置」
+    await tester.tap(find.text('AgentB-Exit'));
+    await tester.pumpAndSettle();
+    expect(find.text('主控：203.0.113.9'), findsOneWidget);
+    expect(find.text('主控：pgnfw_••••1111'), findsOneWidget);
+    expect(find.text('主控：槽位 2'), findsOneWidget);
+    expect(tester.widget<TextField>(fields.at(1)).obscureText, isTrue);
+    expect(tester.widget<TextField>(fields.at(1)).controller!.text, 'pgnfw_FAKEpanel0001111');
+    expect(tester.widget<TextField>(fields.at(2)).controller!.text, '2');
+    expect(find.text('恢复主控配置'), findsNothing);
+
+    // 校验不过：就地提示、不保存
+    await tester.enterText(fields.at(0), '1.2.3.4/api');
+    await tester.enterText(fields.at(1), 'pgnfw_abcd1234@1');
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    await tester.pump();
+    expect(find.text(po0AddressPathMessage), findsOneWidget);
+    expect(find.text(po0PanelTokenSlotMessage), findsOneWidget);
+    expect(saved(), isEmpty);
+
+    // 改地址、去掉槽位，token 与主控相同 → 只记地址与 slot:-1
+    await tester.enterText(fields.at(0), 'https://198.51.100.9:08443/');
+    await tester.enterText(fields.at(1), 'pgnfw_FAKEpanel0001111');
+    await tester.enterText(fields.at(2), '');
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(saved(), {'panel.example.com#1': const Po0PanelOverride(address: '198.51.100.9:8443', slot: -1)});
+    expect(find.text('已修改'), findsOneWidget);
+    expect(find.text('198.51.100.9:8443 · pgnfw_••••1111'), findsOneWidget);
+    expect(find.textContaining('FAKEpanel'), findsNothing);
+
+    // 关掉这一台：整行标「已关闭」、不显示结论与槽位按钮
+    await tester.tap(find.text('AgentB-Exit'));
+    await tester.pumpAndSettle();
+    expect(find.text('恢复主控配置'), findsOneWidget);
+    await tester.tap(find.byType(Switch));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    await tester.pumpAndSettle();
+    expect(saved()['panel.example.com#1'], const Po0PanelOverride(address: '198.51.100.9:8443', slot: -1, enabled: false));
+    expect(find.text('已关闭'), findsOneWidget);
+    expect(find.text('已关闭，不上报'), findsOneWidget);
+    expect(find.byTooltip('查看槽位'), findsNothing);
+
+    // 恢复主控配置：删掉这条覆盖
+    await tester.tap(find.text('AgentB-Exit'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('恢复主控配置'));
+    await tester.pumpAndSettle();
+    expect(saved(), isEmpty);
+    expect(find.text('已修改'), findsNothing);
+    expect(find.text('已关闭'), findsNothing);
+    expect(find.text('203.0.113.9 · pgnfw_••••1111@2'), findsOneWidget);
+  });
+
   testWidgets('GGY 加白：开关在 po0 后面、说明收在 ⓘ 里；token 页只出现脱敏写法与上次结果；添加时解析整条链接、校验、去重；点 × 删除', (tester) async {
     // 只用假 token
     const a = 'ctecsfw_TESTtoken0000000000AAAA';

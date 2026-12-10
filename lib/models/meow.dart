@@ -287,6 +287,23 @@ abstract class Po0CustomServer with _$Po0CustomServer {
       _$Po0CustomServerFromJson(json);
 }
 
+/// 主控下发的一台 po0 服务器在本机的修改（各端统一规格：MeowX 仓库 `Design/po0-panel-override.md`）。本机偏好，退出登录不清，
+/// 不回写主控。字段都可以没有（null = 跟随主控）：[address] 是规范化后的 `host[:port]`（见 `normalizePo0Address`）；
+/// [token] 是 `pgnfw_…`、**不带** `@槽位`；[slot] 0–99 = 用这个槽位、-1 = 不带槽位（主控给了而用户要去掉）；
+/// [enabled] 为 false = 这一台不报、不加直连规则。落盘时没有的字段不写。
+@freezed
+abstract class Po0PanelOverride with _$Po0PanelOverride {
+  const factory Po0PanelOverride({
+    @JsonKey(includeIfNull: false) String? address,
+    @JsonKey(includeIfNull: false) String? token,
+    @JsonKey(includeIfNull: false) int? slot,
+    @JsonKey(includeIfNull: false) bool? enabled,
+  }) = _Po0PanelOverride;
+
+  factory Po0PanelOverride.fromJson(Map<String, Object?> json) =>
+      _$Po0PanelOverrideFromJson(json);
+}
+
 /// AkileCDN 白名单里的一个节点（五端同一份规格：MeowX 仓库 `Design/akile-whitelist.md`）。本机偏好，退出登录不清。
 /// 上报只用 [ruleId]；[name] / [label] 只用来显示（订阅改名不影响上报），[port] 是选节点时订阅里的端口（= 查规则用的
 /// listen_port）。落盘的键名与 iOS / macOS 的 App Group 写法相同：`{name, port, rule_id, label}`。
@@ -408,6 +425,10 @@ abstract class MeowSettings with _$MeowSettings {
     /// 落盘是为了启动 / 磁贴快速启动（服务 isolate 里没有 Reporter）时规则也在。
     /// 以前只存 IP、键名是 po0DirectIps：沿用这个键，旧数据原样读成主机
     @JsonKey(name: 'po0DirectIps') @Default([]) List<String> po0DirectHosts,
+
+    /// 主控下发的 po0 服务器在本机的修改：键 = `<主控主机名>#<server_id>`（见 `po0PanelKey`）。本机偏好，退出登录不清；
+    /// 主控不再下发的那台，覆盖留着不删、只是不显示
+    @Default({}) Map<String, Po0PanelOverride> po0PanelOverrides,
 
     /// GGY（咕咕云）客户端 IP 加白：打开后定时 / 网络变化时直连打开 [ggyTokens] 各自的白名单分享链接。
     /// 本机偏好，退出登录不清，没登录也报

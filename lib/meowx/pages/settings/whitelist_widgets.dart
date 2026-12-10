@@ -58,7 +58,7 @@ class _WhitelistClockState extends State<WhitelistClock> {
 }
 
 /// 一条加白目标：标题（有备注时是备注）/ 副标题（脱敏写法）/ 上一次结果（成功绿、提醒橙、失败红、没报过灰）+ 行尾按钮。
-/// [onTap] 不为 null 时点整行（编辑备注）。
+/// [onTap] 不为 null 时点整行（编辑备注 / 修改主控条目）。
 class WhitelistItemRow extends StatelessWidget {
   const WhitelistItemRow({
     super.key,
@@ -69,6 +69,8 @@ class WhitelistItemRow extends StatelessWidget {
     required this.tone,
     this.onTap,
     this.actions = const [],
+    this.tags = const [],
+    this.dimmed = false,
   });
 
   final String title;
@@ -80,6 +82,12 @@ class WhitelistItemRow extends StatelessWidget {
   final WhitelistTone tone;
   final VoidCallback? onTap;
   final List<Widget> actions;
+
+  /// 标题后面的小标签（主控条目的「已修改」「已关闭」）
+  final List<String> tags;
+
+  /// 整行变灰（主控条目在本机关掉了）
+  final bool dimmed;
 
   @override
   Widget build(BuildContext context) {
@@ -97,37 +105,70 @@ class WhitelistItemRow extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: monoTitle
-                        ? MeowFont.mono(size: MeowFont.subheadline, color: mm.t1)
-                        : TextStyle(fontSize: MeowFont.subheadline, fontWeight: FontWeight.w600, color: mm.t1),
-                  ),
-                  if (subtitle != null)
-                    Text(
-                      subtitle!,
-                      // 「地址 · 脱敏 token」在窄屏上放不下一行：最多两行，别把 token 尾巴截掉
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: MeowFont.mono(size: MeowFont.footnote, color: mm.t2),
+              child: Opacity(
+                opacity: dimmed ? 0.5 : 1,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: monoTitle
+                                ? MeowFont.mono(size: MeowFont.subheadline, color: mm.t1)
+                                : TextStyle(fontSize: MeowFont.subheadline, fontWeight: FontWeight.w600, color: mm.t1),
+                          ),
+                        ),
+                        for (final t in tags) Padding(padding: const EdgeInsets.only(left: 6), child: _WhitelistTag(t)),
+                      ],
                     ),
-                  Text(
-                    result,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: MeowFont.caption, color: resultColor),
-                  ),
-                ],
+                    if (subtitle != null)
+                      Text(
+                        subtitle!,
+                        // 「地址 · 脱敏 token」在窄屏上放不下一行：最多两行，别把 token 尾巴截掉
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: MeowFont.mono(size: MeowFont.footnote, color: mm.t2),
+                      ),
+                    Text(
+                      result,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: MeowFont.caption, color: resultColor),
+                    ),
+                  ],
+                ),
               ),
             ),
             ...actions,
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// 行上的小标签（描边、主色）
+class _WhitelistTag extends StatelessWidget {
+  const _WhitelistTag(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = context.cs.primary;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: color.withValues(alpha: 0.6)),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(fontSize: MeowFont.caption2, color: color, fontWeight: FontWeight.w600),
       ),
     );
   }

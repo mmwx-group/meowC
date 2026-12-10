@@ -57,7 +57,7 @@ class _MeowRootState extends ConsumerState<MeowRoot> {
   late final ProviderSubscription<PageLabel> _pageSub;
   late final ProviderSubscription<String?> _profileSub;
   late final ProviderSubscription<bool> _initSub;
-  late final ProviderSubscription<(String, bool, String, bool)> _po0Sub;
+  late final ProviderSubscription<(String, bool, String, String, bool)> _po0Sub;
   late final ProviderSubscription<(bool, String, bool)> _ggySub;
   late final ProviderSubscription<(bool, String, String, bool)> _akileSub;
   late final ProviderSubscription<bool> _batterySub;
@@ -93,23 +93,31 @@ class _MeowRootState extends ConsumerState<MeowRoot> {
     // 管理员自选入口：固定的入口被主控判定不可用、自动回退时在 App 内提示（不发系统通知）
     ref.read(entryPinAlertsProvider).presenter = showEntryPinReleased;
     // po0 加白：以设置开关为准。开着 → 启动（核心 init 完）/ 登录后拉列表并立刻上报；开关刚打开、登录 / 登出、
-    // 自定义条目增删时无视去重立刻报（直连规则随之更新）。关掉 → 停表清空；没登录时只报自己添加的，一条都没有才停
+    // 自定义条目增删时无视去重立刻报（直连规则随之更新）。关掉 → 停表清空；没登录时只报自己添加的，一条都没有才停。
+    // 只改了主控条目的本机覆盖：不重拉列表，重算目标与直连规则，多出新的上报地址才立刻报
     _po0Sub = ref.listenManual(
-      Provider<(String, bool, String, bool)>((r) {
+      Provider<(String, bool, String, String, bool)>((r) {
         final s = r.watch(
           meowSettingProvider.select(
-            // 自定义条目拼成字符串比较：freezed 列表的 == 只认同一个实例
-            (s) => (s.account.token, s.po0Enabled, s.po0Custom.map((c) => '${c.address} ${c.token}').join('\n')),
+            // 自定义条目 / 覆盖拼成字符串比较：freezed 列表 / 表的 == 只认同一个实例
+            (s) => (
+              s.account.token,
+              s.po0Enabled,
+              s.po0Custom.map((c) => '${c.address} ${c.token}').join('\n'),
+              s.po0PanelOverrides.entries.map((e) => '${e.key} ${e.value}').join('\n'),
+            ),
           ),
         );
-        return (s.$1, s.$2, s.$3, r.watch(initProvider));
+        return (s.$1, s.$2, s.$3, s.$4, r.watch(initProvider));
       }),
       (prev, next) {
-        final (token, enabled, custom, inited) = next;
+        final (token, enabled, custom, overrides, inited) = next;
         if (!inited) return;
         final reporter = ref.read(po0ReporterProvider);
         if (debugPo0Urls.isEmpty && (!enabled || (token.isEmpty && custom.isEmpty))) {
           reporter.stop();
+        } else if (prev != null && prev.$5 && prev.$2 && prev.$1 == token && prev.$3 == custom && prev.$4 != overrides) {
+          unawaited(reporter.reapplyOverrides());
         } else {
           unawaited(reporter.refresh(force: prev != null && (!prev.$2 || prev.$1 != token || prev.$3 != custom)));
         }

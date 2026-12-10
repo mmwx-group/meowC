@@ -19,6 +19,7 @@ class _Harness {
         return servers;
       },
       customServers: () => custom,
+      panelOverrides: () => overrides,
       send: (urls) async {
         sends++;
         sentUrls = urls;
@@ -59,6 +60,9 @@ class _Harness {
 
   /// 用户自己添加的条目
   List<Po0CustomServer> custom = const [];
+
+  /// 主控条目的本机覆盖
+  Map<String, Po0PanelOverride> overrides = const {};
 
   /// 非空时上报卡在这里，测「在飞」
   Completer<void>? sendGate;
@@ -358,6 +362,84 @@ void main() {
       h.sendGate!.complete();
       await first;
       expect(h.reporter.results, isEmpty);
+      h.dispose();
+    });
+  });
+
+  group('主控条目的本机覆盖（Design/po0-panel-override.md）', () {
+    const panelUrl = 'https://209.248.57.93/api/firewall/t/add?slot=1';
+    const customUrl = 'https://fw.example.com/api/firewall/pgnfw_abcd1234wxyz/add';
+    String okAll(List<String> urls) => json.encode([
+      for (final u in urls) {'url': u, 'status': 200, 'body': '{"enabled":true,"whitelist":["1.2.3.4"],"limit":5,"currentIp":"1.2.3.4"}'},
+    ]);
+
+    test('改地址：不重拉列表，立刻按新地址报；关掉：不报，撤掉它的直连规则与结论；恢复主控配置：回到主控 url 再报', () async {
+      final h = _Harness(enabled: true, interval: const Duration(hours: 1))
+        ..custom = const [Po0CustomServer(address: 'fw.example.com', token: 'pgnfw_abcd1234wxyz')]
+        ..reply = okAll;
+      await h.reporter.refresh(force: true);
+      expect((h.fetches, h.sends), (1, 1));
+      final key = h.servers!.first.overrideKey;
+
+      h.overrides = {key: const Po0PanelOverride(address: '198.51.100.7:8443')};
+      await h.reporter.reapplyOverrides();
+      const moved = 'https://198.51.100.7:8443/api/firewall/t/add?slot=1';
+      expect((h.fetches, h.sends), (1, 2));
+      expect(h.sentUrls, [moved, customUrl]);
+      expect(h.directHosts.last, ['198.51.100.7', 'fw.example.com']);
+      expect(h.reporter.results.keys.toSet(), {moved, customUrl});
+
+      h.overrides = {key: const Po0PanelOverride(address: '198.51.100.7:8443', enabled: false)};
+      await h.reporter.reapplyOverrides();
+      expect(h.sends, 2);
+      expect(h.reporter.servers.map((s) => s.url), [customUrl]);
+      expect(h.directHosts.last, ['fw.example.com']);
+      expect(h.reporter.results.keys, [customUrl]);
+      // 界面拿到的主控列表是原始条目，关掉的照常列着
+      expect(h.panelEvents.last.single.url, panelUrl);
+
+      h.overrides = const {};
+      await h.reporter.reapplyOverrides();
+      expect((h.fetches, h.sends), (1, 3));
+      expect(h.sentUrls, [panelUrl, customUrl]);
+      expect(h.directHosts.last, ['209.248.57.93', 'fw.example.com']);
+      h.dispose();
+    });
+
+    test('拉列表时就套上覆盖；全都关掉也把主控列表交给界面、不起定时器；重新启用立刻报', () async {
+      final h = _Harness(enabled: true, interval: const Duration(hours: 1))..reply = okAll;
+      h.overrides = {h.servers!.first.overrideKey: const Po0PanelOverride(enabled: false)};
+      await h.reporter.refresh(force: true);
+      expect(h.sends, 0);
+      expect(h.reporter.servers, isEmpty);
+      expect(h.panelEvents.last.single.url, panelUrl);
+      expect(h.reporter.isWatching, isFalse);
+
+      h.overrides = const {};
+      await h.reporter.reapplyOverrides();
+      expect((h.fetches, h.sends), (1, 1));
+      expect(h.sentUrls, [panelUrl]);
+      expect(h.reporter.isWatching, isTrue);
+      h.dispose();
+    });
+
+    test('开关关着不动；拉列表在飞时排在它后面再拉一趟', () async {
+      final h = _Harness(enabled: false, interval: const Duration(hours: 1));
+      await h.reporter.reapplyOverrides();
+      expect((h.fetches, h.sends), (0, 0));
+
+      h.enabled = true;
+      h.sendGate = Completer<void>();
+      final first = h.reporter.refresh(force: true);
+      await Future<void>.delayed(Duration.zero);
+      h.overrides = {h.servers!.first.overrideKey: const Po0PanelOverride(slot: -1)};
+      unawaited(h.reporter.reapplyOverrides());
+      h.sendGate!.complete();
+      h.sendGate = null;
+      await first;
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(h.fetches, 2);
+      expect(h.sentUrls, ['https://209.248.57.93/api/firewall/t/add']);
       h.dispose();
     });
   });
