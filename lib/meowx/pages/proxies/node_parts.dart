@@ -7,10 +7,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../panel/account.dart';
 import '../../state/latency.dart';
+import '../../state/mesh.dart';
 import '../../theme/badges.dart';
 import '../../theme/button_fill.dart';
 import '../../theme/tokens.dart';
 import '../../theme/unlock_badge.dart';
+import 'mesh_badge.dart';
 
 /// 名字是某个代理组时它的 icon（配置里组的 `icon`）；不是组、或者没配 icon 为空串。
 /// 成员是代理组的节点格、组卡上的「当前选中」都拿它画图标，和组标签 / 组卡标题上的是同一张。
@@ -194,7 +196,8 @@ final _currentLeafProvider = Provider.autoDispose.family<String, String>((ref, g
   return name == groupName ? '' : name;
 });
 
-/// 组当前选中节点（叶子）的回程奖牌 + 解锁徽标，跟在「当前选中」的名字后面；都没有就不占位。
+/// 组当前选中节点（叶子）的喵窝小标（经喵窝拨号的白名单节点，点开看链路）+ 回程奖牌 + 解锁徽标，跟在「当前选中」的名字后面；
+/// 都没有就不占位。喵窝小标同 MeowX iOS 的组卡（NodesView.currentBadges）。
 class CurrentBadges extends ConsumerWidget {
   const CurrentBadges({super.key, required this.groupName});
   final String groupName;
@@ -205,11 +208,14 @@ class CurrentBadges extends ConsumerWidget {
     if (leaf.isEmpty) return const SizedBox.shrink();
     final medal = ref.watch(nodeMedalsProvider.select((m) => m[leaf]));
     final unlocks = ref.watch(nodeUnlocksProvider.select((m) => m[leaf]));
-    if (medal == null && unlocks == null) return const SizedBox.shrink();
+    final viaMesh = ref.watch(meshWhitelistNodesProvider.select((s) => s.contains(leaf)));
+    if (medal == null && unlocks == null && !viaMesh) return const SizedBox.shrink();
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         const SizedBox(width: 4),
+        if (viaMesh) MeshViaBadge(leaf, size: 14),
+        if (viaMesh && (medal != null || unlocks != null)) const SizedBox(width: 4),
         if (medal != null) MedalBadge(medal, size: 14),
         // 奖牌 / 解锁之间留 4（各自还有 2 的点按边距）：无底符号贴在一起分不开
         if (medal != null && unlocks != null) const SizedBox(width: 4),
