@@ -10,12 +10,12 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 
 import '../glass/liquid_glass.dart';
 import '../state/ui_prefs.dart';
 import 'glass_host.dart';
+import '../theme/haptics.dart';
 import '../theme/tokens.dart';
 import '../theme/widgets.dart';
 
@@ -373,11 +373,13 @@ class NavigationDock extends StatelessWidget {
     required this.destinations,
     required this.selectedIndex,
     required this.onSelected,
+    this.enableHapticFeedback = true,
   });
 
   final List<NavigationDockDestination> destinations;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
+  final bool enableHapticFeedback;
 
   static double heightOf(BuildContext context) {
     return _barHeight +
@@ -422,6 +424,7 @@ class NavigationDock extends StatelessWidget {
                       destinations: destinations,
                       selectedIndex: selectedIndex,
                       onSelected: onSelected,
+                      onSelectionFeedback: enableHapticFeedback ? MeowHaptics.select : null,
                     ),
                   ),
                 ),
@@ -568,11 +571,13 @@ class FloatingNavigationBar extends StatefulWidget {
     required this.destinations,
     required this.selectedIndex,
     required this.onSelected,
+    this.onSelectionFeedback,
   });
 
   final List<NavigationDockDestination> destinations;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
+  final VoidCallback? onSelectionFeedback;
 
   @override
   State<FloatingNavigationBar> createState() => _FloatingNavigationBarState();
@@ -891,7 +896,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     _lens.springTo(position, _followSpring);
     final index = _indexAt(position);
     if (index != _pressedIndex) {
-      HapticFeedback.selectionClick();
+      widget.onSelectionFeedback?.call();
       _pressedIndex = index;
     }
   }
@@ -916,9 +921,14 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
         .clamp(pressed - 1, pressed + 1)
         .clamp(0, _lastIndex);
     if (index != pressed) {
-      HapticFeedback.selectionClick();
+      widget.onSelectionFeedback?.call();
       _pressedIndex = index;
     }
+  }
+
+  void _select(int index) {
+    widget.onSelectionFeedback?.call();
+    widget.onSelected(index);
   }
 
   void _release({required bool commit}) {
@@ -932,7 +942,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     _lens.springTo((commit ? index : _selectedIndex).toDouble(), _travelSpring);
     _dropLift();
     if (commit && index != widget.selectedIndex) {
-      widget.onSelected(index);
+      _select(index);
     }
   }
 
@@ -1025,7 +1035,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
                                 labelHeight: lineHeight,
                                 labelOverflows:
                                     labels[index].width * labelScale > room,
-                                onActivate: () => widget.onSelected(index),
+                                onActivate: () => _select(index),
                               ),
                             ),
                         ],
