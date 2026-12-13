@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:bett_box/meowx/panel/account.dart';
+import 'package:bett_box/meowx/panel/realtime.dart';
+import 'package:bett_box/meowx/pages/proxies/entry_badge.dart';
 import 'package:bett_box/meowx/pages/proxies/node_info_badge.dart';
 import 'package:bett_box/meowx/pages/proxies/node_parts.dart';
 import 'package:bett_box/meowx/state/meow_settings.dart';
 import 'package:bett_box/meowx/state/mesh.dart';
+import 'package:bett_box/meowx/state/realtime_sync.dart';
 import 'package:bett_box/meowx/theme/tokens.dart';
 import 'package:bett_box/models/models.dart';
 import 'package:bett_box/providers/providers.dart';
@@ -30,6 +33,7 @@ Future<void> _pump(
   Map<String, NodeMedal> medals = const {},
   Map<String, NodeUnlocks> unlocks = const {},
   MeowSettings settings = const MeowSettings(),
+  EntryOverride? entry,
 }) async {
   await tester.pumpWidget(const SizedBox.shrink());   // 换一份设置重摆：先拆掉上一个 ProviderScope
   await tester.pumpWidget(
@@ -42,6 +46,8 @@ Future<void> _pump(
         nodeMedalsProvider.overrideWithValue(medals),
         nodeUnlocksProvider.overrideWithValue(unlocks),
         meowSettingProvider.overrideWith(() => _Meow(settings)),
+        // 主控给当前节点（叶子）指定的入口；别的名字没有
+        nodeEntryOverrideProvider(nested ?? selected).overrideWith((ref) => entry),
       ],
       child: const MaterialApp(home: Scaffold(body: Center(child: CurrentBadges(groupName: '节点选择')))),
     ),
@@ -123,5 +129,30 @@ void main() {
     );
     expect(find.byType(NodeInfoBadge), findsNothing);
     expect(find.byTooltip('经喵窝连接'), findsOneWidget);
+  });
+  testWidgets('当前节点有主控指定的入口（转发链入口）：画入口小标，排在喵窝后面、信息按钮前面；「节点小标」关掉就不画', (tester) async {
+    const entry = EntryOverride(server: 'hk.example', ips: ['203.0.113.1', '203.0.113.2']);
+    const medals = {'华东 · 喵窝': NodeMedal(name: '华东 · 喵窝', medal: 'gold', routes: [])};
+    await _pump(tester, selected: '华东 · 喵窝', medals: medals, entry: entry);
+    expect(find.byType(EntryOverrideBadge), findsOneWidget);
+    expect(find.byIcon(Icons.alt_route_rounded), findsOneWidget);
+    final mesh = tester.getCenter(find.byTooltip('经喵窝连接')).dx;
+    final fork = tester.getCenter(find.byIcon(Icons.alt_route_rounded)).dx;
+    final info = tester.getCenter(find.byType(NodeInfoBadge)).dx;
+    expect(mesh < fork && fork < info, isTrue, reason: '顺序同 iOS：喵窝 → 入口 → 信息按钮');
+
+    await _pump(
+      tester,
+      selected: '华东 · 喵窝',
+      medals: medals,
+      entry: entry,
+      settings: const MeowSettings(nodeBadgeEntry: false),
+    );
+    expect(find.byIcon(Icons.alt_route_rounded), findsNothing);
+    expect(find.byType(NodeInfoBadge), findsOneWidget);
+
+    // 只有入口、没有别的小标：照样画
+    await _pump(tester, selected: '普通节点', entry: entry);
+    expect(find.byIcon(Icons.alt_route_rounded), findsOneWidget);
   });
 }

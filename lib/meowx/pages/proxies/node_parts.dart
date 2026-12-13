@@ -9,9 +9,11 @@ import '../../panel/account.dart';
 import '../../state/latency.dart';
 import '../../state/mesh.dart';
 import '../../state/meow_settings.dart';
+import '../../state/realtime_sync.dart';
 import '../../theme/badges.dart';
 import '../../theme/button_fill.dart';
 import '../../theme/tokens.dart';
+import 'entry_badge.dart';
 import 'mesh_badge.dart';
 import 'node_info_badge.dart';
 
@@ -210,8 +212,9 @@ final nodeBadgeSwitchesProvider = Provider.autoDispose<NodeBadgeSwitches>(
   ),
 );
 
-/// 组当前选中节点（叶子）的喵窝小标（经喵窝拨号的白名单节点，点开看链路）+ 回程 / 解锁合成的信息按钮（[NodeInfoBadge]，裸符号），
-/// 跟在「当前选中」的名字后面；都没有就不占位。回程 / 解锁被「节点小标」开关关掉的不参与（两个都关 = 没有信息按钮）。
+/// 组当前选中节点（叶子）的小标，跟在「当前选中」的名字后面（同 iOS 的组卡，顺序也一样）：喵窝小标（经喵窝拨号的白名单节点，
+/// 点开看链路）、主控指定入口（转发链入口：点开看入口 / 管理员选入口，同节点格那颗）、回程 / 解锁合成的信息按钮（[NodeInfoBadge]）。
+/// 都是裸符号，都没有就不占位。被「节点小标」开关关掉的不画（回程、解锁两个都关 = 没有信息按钮；喵窝没有开关）。
 class CurrentBadges extends ConsumerWidget {
   const CurrentBadges({super.key, required this.groupName});
   final String groupName;
@@ -224,16 +227,18 @@ class CurrentBadges extends ConsumerWidget {
     final medal = show.route ? ref.watch(nodeMedalsProvider.select((m) => m[leaf])) : null;
     final unlocks = show.unlock ? ref.watch(nodeUnlocksProvider.select((m) => m[leaf])) : null;
     final viaMesh = ref.watch(meshWhitelistNodesProvider.select((s) => s.contains(leaf)));
-    final info = nodeInfoTone(medal, unlocks) != null;
-    if (!info && !viaMesh) return const SizedBox.shrink();
+    final hasEntry = show.entry && ref.watch(nodeEntryOverrideProvider(leaf).select((e) => e != null));
+    final badges = <Widget>[
+      if (viaMesh) MeshViaBadge(leaf, size: 14),
+      if (hasEntry) EntryOverrideBadge(leaf, size: 14),
+      if (nodeInfoTone(medal, unlocks) != null) NodeInfoBadge(node: leaf, medal: medal, unlocks: unlocks, size: 14),
+    ];
+    if (badges.isEmpty) return const SizedBox.shrink();
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const SizedBox(width: 4),
-        if (viaMesh) MeshViaBadge(leaf, size: 14),
-        // 两颗之间留 4（各自还有 2 的点按边距）：无底符号贴在一起分不开
-        if (viaMesh && info) const SizedBox(width: 4),
-        if (info) NodeInfoBadge(node: leaf, medal: medal, unlocks: unlocks, size: 14),
+        // 每颗前面留 4（各自还有 2 的点按边距）：无底符号贴在一起分不开
+        for (final badge in badges) ...[const SizedBox(width: 4), badge],
       ],
     );
   }

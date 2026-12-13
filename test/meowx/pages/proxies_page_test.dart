@@ -4,12 +4,15 @@ import 'dart:async';
 
 import 'package:bett_box/enum/enum.dart';
 import 'package:bett_box/meowx/app/meow_tab.dart';
+import 'package:bett_box/meowx/pages/proxies/entry_badge.dart';
 import 'package:bett_box/meowx/pages/proxies/group_widgets.dart';
 import 'package:bett_box/meowx/pages/proxies/node_grid.dart';
 import 'package:bett_box/meowx/pages/proxies/node_info_badge.dart';
 import 'package:bett_box/meowx/pages/proxies/proxies_page.dart';
 import 'package:bett_box/meowx/panel/account.dart';
+import 'package:bett_box/meowx/panel/realtime.dart';
 import 'package:bett_box/meowx/state/meow_settings.dart';
+import 'package:bett_box/meowx/state/realtime_sync.dart';
 import 'package:bett_box/meowx/state/status.dart';
 import 'package:bett_box/meowx/theme/badges.dart';
 import 'package:bett_box/meowx/theme/tokens.dart';
@@ -485,6 +488,42 @@ void main() {
     await tester.tap(find.text('转发链入口'));
     await tester.pumpAndSettle();
     expect(container.read(meowSettingProvider).nodeBadgeEntry, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('转发链入口：节点格上单独一颗、带胶囊底，排在信息按钮左边；「节点小标」里关掉就不画', (tester) async {
+    const entry = EntryOverride(server: 'hk.example', ips: ['203.0.113.1', '203.0.113.2']);
+    await _pump(
+      tester,
+      size: const Size(390, 1600),
+      overrides: [
+        ..._overrides(profile: _profile()),
+        nodeEntryOverrideProvider('香港 02 · BGP').overrideWith((ref) => entry),
+      ],
+      textScale: 1,
+    );
+    final grid = find.byType(NodeSliverGrid);
+    final badge = find.descendant(of: grid, matching: find.byType(EntryOverrideBadge));
+    expect(badge, findsOneWidget);
+    expect(find.descendant(of: badge, matching: find.byIcon(Icons.alt_route_rounded)), findsOneWidget);
+    // 胶囊底：底色同延迟胶囊（card2），22 高、左右各多 2
+    final mm = tester.element(grid).mm;
+    expect(tester.widget<EntryOverrideBadge>(badge).fill, mm.card2);
+    final shell = find.descendant(of: badge, matching: find.byType(BadgeShell));
+    expect(tester.getSize(shell), const Size(26, 22));
+    // 和信息按钮各是一颗、同一行：香港 02 只有解锁，信息按钮是第二颗
+    final info = tester.getRect(find.byType(NodeInfoBadge).at(1));
+    final fork = tester.getRect(shell);
+    expect(fork.center.dy, moreOrLessEquals(info.center.dy, epsilon: 0.5));
+    expect(fork.right, lessThanOrEqualTo(info.left));
+
+    ProviderScope.containerOf(tester.element(find.byType(ProxiesPage)))
+        .read(meowSettingProvider.notifier)
+        .updateState((s) => s.copyWith(nodeBadgeEntry: false));
+    await tester.pump();
+    expect(find.byType(EntryOverrideBadge), findsNothing);
+    expect(find.byIcon(Icons.alt_route_rounded), findsNothing);
+    expect(find.byType(NodeInfoBadge), findsNWidgets(3));
     expect(tester.takeException(), isNull);
   });
 
