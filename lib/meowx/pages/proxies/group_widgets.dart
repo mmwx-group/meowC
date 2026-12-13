@@ -303,16 +303,17 @@ class GroupCard extends ConsumerWidget {
               const SizedBox(width: 8),
               GroupTestButton(group: group, delay: delay, compact: true),
               const SizedBox(width: 8),
-              // 展开钮：一颗圆形按钮包着箭头（展开时主色实心），点它与点组卡同一个动作
+              // 展开钮：和旁边的测速钮同一种胶囊（同 iOS：44×30、同一个底色，展开只转箭头不换色），点它与点组卡同一个动作
               Material(
-                color: open ? cs.primary : cs.cardInner,
-                shape: const CircleBorder(),
+                color: cs.surfaceContainerHighest,
+                shape: const StadiumBorder(),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   onTap: onTap,
-                  child: SizedBox.square(
-                    dimension: 36,
-                    child: Center(child: _GroupChevron(open: open, color: open ? cs.onPrimary : cs.onSurfaceVariant)),
+                  child: SizedBox(
+                    width: 44,
+                    height: 30,
+                    child: Center(child: _GroupChevron(open: open, color: cs.onSurfaceVariant, size: 20)),
                   ),
                 ),
               ),
@@ -357,9 +358,10 @@ class GroupTypeTag extends StatelessWidget {
 
 /// 组卡上的箭头：收起朝下、展开朝上，转动用弹跳弹簧。初值按当前状态给：滚动回来 / 重建时不重播。
 class _GroupChevron extends StatefulWidget {
-  const _GroupChevron({required this.open, required this.color});
+  const _GroupChevron({required this.open, required this.color, this.size});
   final bool open;
   final Color color;
+  final double? size;
 
   @override
   State<_GroupChevron> createState() => _GroupChevronState();
@@ -389,7 +391,7 @@ class _GroupChevronState extends State<_GroupChevron> with SingleTickerProviderS
     // 图形本身朝右：先转 90° 朝下，再按进度转到朝上
     // 同 iOS：收起朝右、展开转 90° 朝下（以前收起朝下、展开转 180° 朝上，和 iOS 不一致）
     builder: (_, child) => Transform.rotate(angle: _turn.value * math.pi / 2, child: child),
-    child: Icon(Icons.chevron_right_rounded, color: widget.color),
+    child: Icon(Icons.chevron_right_rounded, color: widget.color, size: widget.size),
   );
 }
 
