@@ -4,11 +4,13 @@ import '../panel/models.dart';
 import '../panel/unlock_catalog.dart';
 import 'tokens.dart';
 
-/// 解锁详情头行那把锁的三态颜色 / 图标，同主控：金开锁 = 全部解锁（与回程金牌同色），绿开锁 = 部分解锁，灰闭锁 = 一个都没解锁。
+/// 解锁详情头行那把锁的三态颜色 / 图标（金开锁 = 全部解锁，绿开锁 = 部分解锁，灰闭锁 = 一个都没解锁）。
+/// 与 iOS、主控一致，也和节点页信息按钮的取色同一套（[nodeInfoTone]）：金 / 绿本来就是，灰以前用的是次级文字色（t2），
+/// 和信息按钮的灰（银牌的 silver）不是同一个。
 Color unlockLevelColor(UnlockLevel level, MeowTokens mm) => switch (level) {
   UnlockLevel.full => mm.gold,
   UnlockLevel.partial => mm.good,
-  UnlockLevel.none => mm.t2,
+  UnlockLevel.none => mm.silver,
 };
 
 IconData unlockLevelIcon(UnlockLevel level) => level == UnlockLevel.none ? Icons.lock_rounded : Icons.lock_open_rounded;
