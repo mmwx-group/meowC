@@ -246,14 +246,14 @@ class SubscriptionFetcher {
   Future<Response<dynamic>> fetch(Uri uri, {required bool coreRunning, CancelToken? cancel}) async {
     final token = cancel ?? CancelToken();
     final host = uri.host;
-    final start = _now();
-    Duration remaining() => budget - _now().difference(start);
+    var deadline = _now().add(budget);
     final failures = <SubFetchFailure>[];
     var first = true;
 
     // 试一次；成功返回响应，可以换路的失败返回 null（记下来），别的失败直接抛
     Future<Response<dynamic>?> tryRoute(SubFetchRoute route, {InternetAddress? ip}) async {
-      final timeout = SubFetchPolicy.connectTimeout(route, first: first, remaining: remaining());
+      final startedAt = _now();
+      final timeout = SubFetchPolicy.connectTimeout(route, first: first, remaining: deadline.difference(startedAt));
       if (timeout == null) return null;
       first = false;
       try {
@@ -265,6 +265,11 @@ class SubscriptionFetcher {
       } catch (e) {
         _throwIfCancelled(token, uri);
         if (!SubFetchPolicy.shouldRetry(e)) rethrow;
+        // 本机代理连上后等响应可能耗满 30 秒。连接预算只有 25 秒，按这一路的连接上限扣时，给直连留出机会。
+        if (route == SubFetchRoute.viaCore && e is DioException && e.type == DioExceptionType.receiveTimeout) {
+          final excess = _now().difference(startedAt) - timeout;
+          if (excess > Duration.zero) deadline = deadline.add(excess);
+        }
         final f = SubFetchFailure(route: route, host: host, ip: ip, error: e);
         failures.add(f);
         _log('订阅拉取 ${f.describe()}');
@@ -281,7 +286,7 @@ class SubscriptionFetcher {
       }
       // 换 DNS 解析：主机名本身是 IP 时没什么可解析的
       if (InternetAddress.tryParse(host) != null) continue;
-      final left = remaining();
+      final left = deadline.difference(_now());
       if (left < SubFetchPolicy.minAttempt) break;
       final dnsTimeout = left < SubFetchPolicy.dohTimeout ? left : SubFetchPolicy.dohTimeout;
       final results = await Future.wait([

@@ -166,6 +166,28 @@ void main() {
       expect(logs.join('\n'), isNot(contains('SECRETTOKEN')));
     });
 
+    test('本机代理读满 30 秒超时：仍试直连，换 DNS 只用剩余的连接预算', () async {
+      var now = DateTime(2026);
+      final f = fetcher(
+        (route, _) async {
+          if (route == SubFetchRoute.viaCore) {
+            now = now.add(SubscriptionHttp.receiveTimeout);
+            throw DioException.receiveTimeout(requestOptions: ro(), timeout: SubscriptionHttp.receiveTimeout);
+          }
+          if (route == SubFetchRoute.direct) {
+            now = now.add(timeouts.last);
+            throw DioException.connectionTimeout(requestOptions: ro(), timeout: timeouts.last);
+          }
+          return ok('ok');
+        },
+        now: () => now,
+        doh: [ip('203.0.113.1')],
+      );
+      expect((await f.fetch(uri, coreRunning: true)).data, 'ok');
+      expect(calls, ['viaCore', 'direct', 'resolvedIp:203.0.113.1']);
+      expect(timeouts, const [Duration(seconds: 12), Duration(seconds: 10), Duration(seconds: 3)]);
+    });
+
     test('第一条拿到 404：不换路，原样抛出', () async {
       await expectLater(
         fetcher((_, _) async => throw status(404)).fetch(uri, coreRunning: true),
