@@ -266,19 +266,25 @@ class GroupCard extends ConsumerWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     // 同 iOS：组名后面跟类型徽标（主题色），下面一行是当前选中的节点（用户 2026-11-18）
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            group.icon.isEmpty ? nodeTitleWithoutFlag(group.name) : group.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: fg),
+                    // 类型徽标不省略：窄屏 + 大字号下它比这一行还宽时整体缩小（组名这时已经让到 0），不溢出
+                    LayoutBuilder(
+                      builder: (context, c) => Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              group.icon.isEmpty ? nodeTitleWithoutFlag(group.name) : group.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: fg),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 6),
-                        GroupTypeTag(group: group, onSelected: open),
-                      ],
+                          const SizedBox(width: 6),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(maxWidth: math.max(0, c.maxWidth - 6)),
+                            child: FittedBox(fit: BoxFit.scaleDown, child: GroupTypeTag(group: group, onSelected: open)),
+                          ),
+                        ],
+                      ),
                     ),
                     if (current.isNotEmpty) ...[
                       const SizedBox(height: 2),
