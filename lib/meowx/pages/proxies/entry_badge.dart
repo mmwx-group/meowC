@@ -9,6 +9,7 @@ import '../../panel/entry_pick.dart';
 import '../../panel/realtime.dart';
 import '../../state/entry_pick.dart';
 import '../../state/realtime_sync.dart';
+import '../../theme/badges.dart';
 import '../../theme/meow_dialog.dart';
 import '../../theme/popover.dart';
 import '../../theme/tokens.dart';
@@ -19,10 +20,14 @@ import '../../theme/tokens.dart';
 /// 管理员连接（记录带候选，规格 entry-pick.md §3）：点开是入口选择列表（[EntryPickPanel]）；这台设备固定了入口时
 /// 小标换成图钉（同一条链上的节点都换）。普通用户与现在一样。
 class EntryOverrideBadge extends ConsumerWidget {
-  const EntryOverrideBadge(this.nodeName, {super.key, this.size = 14});
+  const EntryOverrideBadge(this.nodeName, {super.key, this.size = 14, this.fill, this.hit = 22});
 
   final String nodeName;
   final double size;
+
+  /// 非 null = 节点格里带胶囊底的那颗（见 [BadgeShell]）
+  final Color? fill;
+  final double hit;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -38,8 +43,9 @@ class EntryOverrideBadge extends ConsumerWidget {
           onTap: () => entry.pickable
               ? showAnchoredPopover(ctx, width: 360, builder: (_) => EntryPickPanel(nodeName: nodeName))
               : showAnchoredPopover(ctx, width: 260, builder: (_) => _EntryOverrideDetail(entry: entry)),
-          child: Padding(
-            padding: const EdgeInsets.all(2),
+          child: BadgeShell(
+            fill: fill,
+            hit: hit,
             child: Icon(
               pinned ? Icons.push_pin_outlined : Icons.alt_route_rounded,
               key: ValueKey(pinned ? 'entry-pinned' : 'entry-follow'),

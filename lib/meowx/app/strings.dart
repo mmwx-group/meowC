@@ -42,6 +42,11 @@ class S {
   static const homeCards = '首页卡片';
   static const cardSize = '卡片尺寸';
   static const sort = '排序';
+  static const nodeBadges = '节点小标';
+  static const badgeUnlock = '解锁';
+  static const badgeRoute = '回程';
+  static const badgeEntry = '转发链入口';
+  static const nodeInfo = '回程与解锁';
   static const timeout = '超时';
   static const builtinDirect = '直连';
   static const builtinReject = '拒绝';

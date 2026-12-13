@@ -8,11 +8,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../panel/account.dart';
 import '../../state/latency.dart';
 import '../../state/mesh.dart';
+import '../../state/meow_settings.dart';
 import '../../theme/badges.dart';
 import '../../theme/button_fill.dart';
 import '../../theme/tokens.dart';
-import '../../theme/unlock_badge.dart';
 import 'mesh_badge.dart';
+import 'node_info_badge.dart';
 
 /// 名字是某个代理组时它的 icon（配置里组的 `icon`）；不是组、或者没配 icon 为空串。
 /// 成员是代理组的节点格、组卡上的「当前选中」都拿它画图标，和组标签 / 组卡标题上的是同一张。
@@ -48,12 +49,15 @@ class NestedGroupIcon extends ConsumerWidget {
 
 /// 延迟胶囊：等宽粗体的彩色字（只写数字，不带 ms，同 iOS），底用所在卡片的次级色（白卡上 = card2，樱粉主卡上 = 卡片底）；[bg] 为 null 只画字。
 class MsChip extends StatelessWidget {
-  const MsChip(this.ms, {super.key, required this.mode, this.bg, this.size = 11});
+  const MsChip(this.ms, {super.key, required this.mode, this.bg, this.size = 11, this.padH});
 
   final int? ms;
   final LatencyMode mode;
   final Color? bg;
   final double size;
+
+  /// 胶囊左右的内边距；null = 按字号的缺省值（7 / 8）。手机标准档的节点格传小一点的，胶囊收窄
+  final double? padH;
 
   @override
   Widget build(BuildContext context) {
@@ -67,7 +71,7 @@ class MsChip extends StatelessWidget {
     if (bg == null) return label;
     final big = size > 11;
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: big ? 8 : 7, vertical: big ? 3 : 2),
+      padding: EdgeInsets.symmetric(horizontal: padH ?? (big ? 8 : 7), vertical: big ? 3 : 2),
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(big ? 10 : 9)),
       child: label,
     );
@@ -196,8 +200,18 @@ final _currentLeafProvider = Provider.autoDispose.family<String, String>((ref, g
   return name == groupName ? '' : name;
 });
 
-/// 组当前选中节点（叶子）的喵窝小标（经喵窝拨号的白名单节点，点开看链路）+ 回程奖牌 + 解锁徽标，跟在「当前选中」的名字后面；
-/// 都没有就不占位。喵窝小标同 MeowX iOS 的组卡（NodesView.currentBadges）。
+/// 节点页三种小标的开关（「节点视图」里的「节点小标」，缺省全开；用户 2026-12-13，同 iOS）：
+/// 节点格与组卡当前节点后面的小标都看它。只管显示，数据照常拉；喵窝小标没有开关。
+typedef NodeBadgeSwitches = ({bool unlock, bool route, bool entry});
+
+final nodeBadgeSwitchesProvider = Provider.autoDispose<NodeBadgeSwitches>(
+  (ref) => ref.watch(
+    meowSettingProvider.select((s) => (unlock: s.nodeBadgeUnlock, route: s.nodeBadgeRoute, entry: s.nodeBadgeEntry)),
+  ),
+);
+
+/// 组当前选中节点（叶子）的喵窝小标（经喵窝拨号的白名单节点，点开看链路）+ 回程 / 解锁合成的信息按钮（[NodeInfoBadge]，裸符号），
+/// 跟在「当前选中」的名字后面；都没有就不占位。回程 / 解锁被「节点小标」开关关掉的不参与（两个都关 = 没有信息按钮）。
 class CurrentBadges extends ConsumerWidget {
   const CurrentBadges({super.key, required this.groupName});
   final String groupName;
@@ -206,20 +220,20 @@ class CurrentBadges extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final leaf = ref.watch(_currentLeafProvider(groupName));
     if (leaf.isEmpty) return const SizedBox.shrink();
-    final medal = ref.watch(nodeMedalsProvider.select((m) => m[leaf]));
-    final unlocks = ref.watch(nodeUnlocksProvider.select((m) => m[leaf]));
+    final show = ref.watch(nodeBadgeSwitchesProvider);
+    final medal = show.route ? ref.watch(nodeMedalsProvider.select((m) => m[leaf])) : null;
+    final unlocks = show.unlock ? ref.watch(nodeUnlocksProvider.select((m) => m[leaf])) : null;
     final viaMesh = ref.watch(meshWhitelistNodesProvider.select((s) => s.contains(leaf)));
-    if (medal == null && unlocks == null && !viaMesh) return const SizedBox.shrink();
+    final info = nodeInfoTone(medal, unlocks) != null;
+    if (!info && !viaMesh) return const SizedBox.shrink();
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         const SizedBox(width: 4),
         if (viaMesh) MeshViaBadge(leaf, size: 14),
-        if (viaMesh && (medal != null || unlocks != null)) const SizedBox(width: 4),
-        if (medal != null) MedalBadge(medal, size: 14),
-        // 奖牌 / 解锁之间留 4（各自还有 2 的点按边距）：无底符号贴在一起分不开
-        if (medal != null && unlocks != null) const SizedBox(width: 4),
-        if (unlocks != null) UnlockBadge(unlocks, size: 14),
+        // 两颗之间留 4（各自还有 2 的点按边距）：无底符号贴在一起分不开
+        if (viaMesh && info) const SizedBox(width: 4),
+        if (info) NodeInfoBadge(node: leaf, medal: medal, unlocks: unlocks, size: 14),
       ],
     );
   }

@@ -52,8 +52,8 @@ enum LatencyMode {
   };
 }
 
-/// 节点卡片三档（同 iOS）：紧凑 3 列 / 标准 2 列 / 大 1 列。紧凑档只留节点名、徽标与延迟，不写协议副标题
-/// （3 列时挤不下；2026-11-18 用户要求加回来，以前因为副标题挤成一团删过）。
+/// 节点卡片三档（同 iOS）：紧凑 3 列 / 标准 2 列 / 大 1 列。手机（窄屏）上没有紧凑档：尺寸选择里不列，
+/// 存着紧凑的按标准显示（2026-12-13，见 lib/meowx/pages/proxies/node_grid.dart 的 `shownCardSize`）；宽屏三档都有。
 enum NodeCardSize {
   compact,
   standard,
@@ -370,6 +370,12 @@ abstract class MeowSettings with _$MeowSettings {
     @JsonKey(unknownEnumValue: NodeView.list)
     @Default(NodeView.list)
     NodeView nodeView,
+
+    /// 节点页的小标（节点格 + 组卡当前节点后面的）：解锁 / 回程 / 转发链入口各自可以关掉（「节点视图」里，同 iOS；缺省全开）。
+    /// 只管节点页显不显示，数据照常拉；喵窝小标没有开关
+    @Default(true) bool nodeBadgeUnlock,
+    @Default(true) bool nodeBadgeRoute,
+    @Default(true) bool nodeBadgeEntry,
 
     /// 当前的 mode=direct 是切到内置直连档时自动设的（不是用户手选）：离开直连档时据此恢复 rule
     @Default(false) bool autoDirectMode,

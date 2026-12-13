@@ -192,7 +192,8 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage> with TickerProviderSt
     }
   }
 
-  /// 「节点视图」气泡（照 iOS 的节点视图菜单）：布局（两栏时布局是定的，不给）+ 节点格尺寸，点了即时生效、气泡不收；
+  /// 「节点视图」气泡（照 iOS 的节点视图菜单）：布局（两栏时布局是定的，不给）+ 节点格尺寸（手机上不列紧凑档）
+  /// + 「节点小标」三个开关（解锁 / 回程 / 转发链入口，缺省全开，只管节点页显不显示），点了即时生效、气泡不收；
   /// 订阅里有远程节点集（proxy-provider）时多一行「更新节点集」。
   void _showViewOptions(BuildContext anchor, bool twoPane) {
     showMeowPopover<void>(
@@ -204,6 +205,7 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage> with TickerProviderSt
           final providers = ref.watch(remoteProxyProvidersProvider);
           final updating = ref.watch(updatingProxyProvidersProvider);
           void update(MeowSettings Function(MeowSettings) f) => ref.read(meowSettingProvider.notifier).updateState(f);
+          final phone = !ref.watch(isWideLayoutProvider);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -222,9 +224,29 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage> with TickerProviderSt
                 }),
               const MeowDialogLabel(S.cardSize),
               MeowSlideSegment<NodeCardSize>(
-                items: [for (final v in NodeCardSize.values) (v, v.label)],
-                selected: meow.nodeCardSize,
+                items: [for (final v in cardSizeChoices(phone: phone)) (v, v.label)],
+                selected: shownCardSize(meow.nodeCardSize, phone: phone),
                 onChanged: (v) => update((s) => s.copyWith(nodeCardSize: v)),
+              ),
+              const MeowDialogLabel(S.nodeBadges),
+              M3SegmentedList(
+                children: [
+                  for (final (label, value, set) in [
+                    (S.badgeUnlock, meow.nodeBadgeUnlock, (MeowSettings s, bool v) => s.copyWith(nodeBadgeUnlock: v)),
+                    (S.badgeRoute, meow.nodeBadgeRoute, (MeowSettings s, bool v) => s.copyWith(nodeBadgeRoute: v)),
+                    (S.badgeEntry, meow.nodeBadgeEntry, (MeowSettings s, bool v) => s.copyWith(nodeBadgeEntry: v)),
+                  ])
+                    M3ListRow(
+                      title: label,
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                      trailing: Switch(
+                        value: value,
+                        onChanged: MeowHaptics.onSwitch((v) => update((s) => set(s, v))),
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onTap: () => update((s) => set(s, !value)),
+                    ),
+                ],
               ),
               if (providers.isNotEmpty) ...[
                 const SizedBox(height: 14),
@@ -371,7 +393,11 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage> with TickerProviderSt
 
   Widget _buildNodes(BuildContext context) {
     final twoPane = ref.watch(isTwoPaneProvider);
-    final size = ref.watch(meowSettingProvider.select((s) => s.nodeCardSize));
+    // 手机（窄屏、没有侧栏）没有紧凑档：存着紧凑的按标准显示
+    final size = shownCardSize(
+      ref.watch(meowSettingProvider.select((s) => s.nodeCardSize)),
+      phone: !ref.watch(isWideLayoutProvider),
+    );
     final layoutButton = Builder(
       builder: (anchor) => RoundGlassButton(
         icon: switch (size) {

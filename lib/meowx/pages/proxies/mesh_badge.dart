@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../state/mesh.dart';
 import '../../state/mesh_relay.dart';
 import '../../state/meow_settings.dart';
+import '../../theme/badges.dart';
 import '../../theme/m3.dart';
 import '../../theme/meow_dialog.dart';
 import '../../theme/mesh_glyph.dart';
@@ -17,10 +18,14 @@ import '../settings/mesh_relay_text.dart';
 /// 点开看链路：连到哪台服务器、现在直连 / 经哪台设备中继 / 经中继服务器（同 MeowX iOS 的 MeshViaBadge）。
 /// 不是这种节点时什么都不画、不占位。
 class MeshViaBadge extends ConsumerWidget {
-  const MeshViaBadge(this.nodeName, {super.key, this.size = 14});
+  const MeshViaBadge(this.nodeName, {super.key, this.size = 14, this.fill, this.hit = 22});
 
   final String nodeName;
   final double size;
+
+  /// 非 null = 节点格里带胶囊底的那颗（见 [BadgeShell]）
+  final Color? fill;
+  final double hit;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -40,10 +45,7 @@ class MeshViaBadge extends ConsumerWidget {
             width: 300,
             builder: (_) => MeshViaDetail(nodeName: nodeName),
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(2),
-            child: MeshGlyph(size: size, color: mm.accent),
-          ),
+          child: BadgeShell(fill: fill, hit: hit, child: MeshGlyph(size: size, color: mm.accent)),
         ),
       ),
     );

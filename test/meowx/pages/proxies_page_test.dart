@@ -6,12 +6,13 @@ import 'package:bett_box/enum/enum.dart';
 import 'package:bett_box/meowx/app/meow_tab.dart';
 import 'package:bett_box/meowx/pages/proxies/group_widgets.dart';
 import 'package:bett_box/meowx/pages/proxies/node_grid.dart';
+import 'package:bett_box/meowx/pages/proxies/node_info_badge.dart';
 import 'package:bett_box/meowx/pages/proxies/proxies_page.dart';
 import 'package:bett_box/meowx/panel/account.dart';
 import 'package:bett_box/meowx/state/meow_settings.dart';
 import 'package:bett_box/meowx/state/status.dart';
 import 'package:bett_box/meowx/theme/badges.dart';
-import 'package:bett_box/meowx/theme/unlock_badge.dart';
+import 'package:bett_box/meowx/theme/tokens.dart';
 import 'package:bett_box/meowx/theme/widgets.dart';
 import 'package:bett_box/models/models.dart';
 import 'package:bett_box/providers/providers.dart';
@@ -278,9 +279,11 @@ void main() {
     expect(find.text('…'), findsOneWidget);
     expect(find.text('—'), findsWidgets);
     expect(find.text('超时'), findsOneWidget);
-    // 奖牌 / 解锁：节点行里的
-    expect(find.byType(MedalBadge), findsNWidgets(2));
-    expect(find.byType(UnlockBadge), findsNWidgets(2));
+    // 回程 / 解锁合成一颗信息按钮（星芒）：有金牌 + 解锁的、只有解锁的、只有银牌的各一颗，其余节点没有、不留空壳
+    expect(find.byType(NodeInfoBadge), findsNWidgets(3));
+    expect(find.byIcon(Icons.auto_awesome_rounded), findsNWidgets(3));
+    expect(find.byIcon(Icons.star_rounded), findsNothing);
+    expect(find.byIcon(Icons.lock_open_rounded), findsNothing);
     expect(find.byIcon(Icons.push_pin_rounded), findsNothing);
     // 网格；标题栏有「全部测速」（2026-11-18 加回来），底部留白只让悬浮底栏
     expect(find.byType(SliverGrid), findsOneWidget);
@@ -306,15 +309,183 @@ void main() {
     expect(_gridColumns(tester), 1);
   });
 
-  testWidgets('紧凑档：手机 3 列、不写协议副标题（同 iOS）', (tester) async {
+  testWidgets('紧凑档：手机上没有（存着紧凑的按标准显示、尺寸选择里不列）；宽屏仍有，也写协议副标题', (tester) async {
     await _pump(
       tester,
       size: const Size(360, 1600),
-      overrides: _overrides(profile: _profile(), size: NodeCardSize.compact),
+      overrides: [
+        ..._overrides(profile: _profile(), size: NodeCardSize.compact),
+        remoteProxyProvidersProvider.overrideWithValue([]),
+      ],
       textScale: 1.4,
     );
-    expect(_gridColumns(tester), 3);
-    expect(find.text('vless · reality · vision'), findsNothing);
+    expect(_gridColumns(tester), 2);
+    expect(tester.widget<NodeSliverGrid>(find.byType(NodeSliverGrid)).size, NodeCardSize.standard);
+    expect(find.text('vless · reality · vision'), findsOneWidget);
+    await tester.tap(find.byTooltip('节点视图'));
+    await tester.pumpAndSettle();
+    expect(find.text('卡片尺寸'), findsOneWidget);
+    expect(find.text('紧凑'), findsNothing);
+    expect(find.text('标准'), findsOneWidget);
+    expect(find.text('大'), findsOneWidget);
+
+    // 宽屏（有侧栏）：三档都在，紧凑照旧是紧凑；第二行也写副标题（没有小标的格子不空一行）
+    await _pump(
+      tester,
+      size: const Size(600, 900),
+      overrides: [
+        ..._overrides(profile: _profile(), size: NodeCardSize.compact, wide: true),
+        remoteProxyProvidersProvider.overrideWithValue([]),
+      ],
+      textScale: 1.4,
+    );
+    expect(tester.widget<NodeSliverGrid>(find.byType(NodeSliverGrid)).size, NodeCardSize.compact);
+    expect(_gridColumns(tester), greaterThanOrEqualTo(3));
+    expect(find.text('vless · reality · vision'), findsOneWidget);
+    await tester.tap(find.byTooltip('节点视图'));
+    await tester.pumpAndSettle();
+    expect(find.text('紧凑'), findsOneWidget);
+
+    // 字号不放大时格高也够：紧凑档的延迟只画数字，但点按范围有 20 高，比 12 号的节点名那一行高
+    await _pump(
+      tester,
+      size: const Size(1100, 720),
+      overrides: _overrides(profile: _profile(current: '自动选择'), size: NodeCardSize.compact, wide: true, twoPane: true),
+      textScale: 1,
+    );
+    await tester.tap(_groupCard('自动选择'));
+    await tester.pump();
+    expect(find.descendant(of: find.byType(NodeSliverGrid), matching: find.text('152')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('延迟的位置：手机标准档在右下角（第一行只有节点名），大档与宽屏在右上角', (tester) async {
+    // 延迟「152」是「香港 02 · BGP」的；副标题是 trojan
+    Future<({Rect name, Rect sub, Rect ms})> rects() async => (
+      name: tester.getRect(find.text('香港 02 · BGP')),
+      sub: tester.getRect(find.text('trojan').first),
+      ms: tester.getRect(find.text('152')),
+    );
+
+    await _pump(tester, size: const Size(360, 1600), overrides: _overrides(profile: _profile()), textScale: 1);
+    var r = await rects();
+    expect(r.ms.center.dy, greaterThan(r.name.bottom), reason: '手机标准档：延迟在第二行');
+    expect((r.ms.center.dy - r.sub.center.dy).abs(), lessThan(3));
+    expect(r.ms.left, greaterThan(r.sub.right));
+    // 小标在延迟左边、同一行
+    final info = tester.getRect(find.byType(NodeInfoBadge).at(1));   // 香港 02（只有解锁）
+    expect((info.center.dy - r.ms.center.dy).abs(), lessThan(3));
+    expect(info.right, lessThanOrEqualTo(r.ms.left));
+
+    await _pump(
+      tester,
+      size: const Size(360, 1600),
+      overrides: _overrides(profile: _profile(), size: NodeCardSize.large),
+      textScale: 1,
+    );
+    r = await rects();
+    expect((r.ms.center.dy - r.name.center.dy).abs(), lessThan(3), reason: '大档：延迟和节点名同一行');
+    expect(r.ms.left, greaterThan(r.name.right - 1));
+    expect(r.ms.bottom, lessThan(r.sub.center.dy));
+
+    await _pump(
+      tester,
+      size: const Size(1100, 720),
+      overrides: _overrides(profile: _profile(current: '自动选择'), wide: true, twoPane: true),
+      textScale: 1,
+    );
+    await tester.tap(_groupCard('自动选择'));
+    await tester.pump();
+    final grid = find.byType(NodeSliverGrid);
+    final name = tester.getRect(find.descendant(of: grid, matching: find.text('香港 02 · BGP')));
+    final ms = tester.getRect(find.descendant(of: grid, matching: find.text('152')));
+    expect((ms.center.dy - name.center.dy).abs(), lessThan(3), reason: '宽屏标准档：延迟在右上角');
+  });
+
+  testWidgets('所有格子一样高、两行的位置一样：有小标的和没有的节点名 / 副标题都对齐', (tester) async {
+    await _pump(tester, size: const Size(360, 1600), overrides: _overrides(profile: _profile()), textScale: 1);
+    // 同一行的两格：🇭🇰 香港 01（金牌 + 解锁）与 香港 02（解锁）；下一行 东京 01（银牌）与 大阪 02（什么都没有）
+    final withBadge = tester.getRect(find.text('hy2'));       // 东京 01
+    final without = tester.getRect(find.text('ss').first);    // 大阪 02
+    expect(withBadge.center.dy, moreOrLessEquals(without.center.dy, epsilon: 0.5));
+    expect(
+      tester.getRect(find.text('东京 01 · IIJ')).center.dy,
+      moreOrLessEquals(tester.getRect(find.text('大阪 02')).center.dy, epsilon: 0.5),
+    );
+  });
+
+  testWidgets('信息按钮：点开同一个气泡，节点名只写一次，下面「回程」「解锁」两段；只有一种数据只有那一段', (tester) async {
+    await _pump(tester, size: const Size(390, 844), overrides: _overrides(profile: _profile()), textScale: 1);
+    expect(find.text(_longName), findsOneWidget);
+
+    await tester.tap(find.byType(NodeInfoBadge).first);   // 🇭🇰 香港 01：金牌回程 + 解锁
+    await tester.pumpAndSettle();
+    final detail = find.byType(NodeInfoDetail);
+    expect(detail, findsOneWidget);
+    expect(find.descendant(of: detail, matching: find.text(_longName)), findsOneWidget);
+    expect(find.descendant(of: detail, matching: find.text('回程')), findsOneWidget);
+    expect(find.descendant(of: detail, matching: find.text('解锁')), findsOneWidget);
+    expect(find.descendant(of: detail, matching: find.text('金牌')), findsOneWidget);
+    expect(find.descendant(of: detail, matching: find.text('电信')), findsOneWidget);
+    expect(find.descendant(of: detail, matching: find.textContaining('全部解锁')), findsOneWidget);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(detail, findsNothing);
+
+    await tester.tap(find.byType(NodeInfoBadge).at(1));   // 香港 02：只有解锁
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: detail, matching: find.text('香港 02 · BGP')), findsOneWidget);
+    expect(find.descendant(of: detail, matching: find.text('回程')), findsNothing);
+    expect(find.descendant(of: detail, matching: find.text('解锁')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('节点小标开关：节点视图里解锁 / 回程 / 转发链入口三个，缺省全开；关掉的不参与信息按钮，两个都关就没有按钮', (tester) async {
+    await _pump(
+      tester,
+      size: const Size(390, 1600),
+      overrides: [
+        ..._overrides(profile: _profile()),
+        remoteProxyProvidersProvider.overrideWithValue([]),
+      ],
+      textScale: 1,
+    );
+    final container = ProviderScope.containerOf(tester.element(find.byType(ProxiesPage)));
+    Color toneOf(int i) => tester
+        .widget<Icon>(find.descendant(of: find.byType(NodeInfoBadge).at(i), matching: find.byIcon(Icons.auto_awesome_rounded)))
+        .color!;
+    final mm = tester.element(find.byType(NodeSliverGrid)).mm;
+    expect(find.byType(NodeInfoBadge), findsNWidgets(3));
+    expect(toneOf(0), mm.gold);     // 金牌回程 + 全部解锁
+    expect(toneOf(1), mm.silver);   // 一个都没解锁
+    expect(toneOf(2), mm.silver);   // 只有银牌回程
+
+    await tester.tap(find.byTooltip('节点视图'));
+    await tester.pumpAndSettle();
+    expect(find.text('节点小标'), findsOneWidget);
+    for (final label in ['解锁', '回程', '转发链入口']) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(tester.widgetList<Switch>(find.byType(Switch)).map((s) => s.value), [true, true, true]);
+
+    // 关回程：只有银牌的那个节点没有按钮了；金牌 + 全部解锁的还是金（全部解锁）
+    await tester.tap(find.text('回程'));
+    await tester.pumpAndSettle();
+    expect(container.read(meowSettingProvider).nodeBadgeRoute, isFalse);
+    expect(find.byType(NodeInfoBadge), findsNWidgets(2));
+    expect(toneOf(0), mm.gold);
+
+    // 再关解锁：一个信息按钮都没有
+    await tester.tap(find.text('解锁'));
+    await tester.pumpAndSettle();
+    expect(container.read(meowSettingProvider).nodeBadgeUnlock, isFalse);
+    expect(find.byType(NodeInfoBadge), findsNothing);
+    expect(find.byIcon(Icons.auto_awesome_rounded), findsNothing);
+
+    await tester.tap(find.text('转发链入口'));
+    await tester.pumpAndSettle();
+    expect(container.read(meowSettingProvider).nodeBadgeEntry, isFalse);
+    expect(tester.takeException(), isNull);
   });
 
   test('组类型跟随设备语言：非中文系统写英文类型名', () {

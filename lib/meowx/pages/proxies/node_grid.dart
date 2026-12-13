@@ -14,25 +14,27 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/strings.dart';
 import '../../panel/account.dart';
+import '../../state/mesh.dart';
 import '../../state/meow_settings.dart';
+import '../../state/realtime_sync.dart';
 import '../../state/status.dart';
 import '../../theme/badges.dart';
 import '../../theme/haptics.dart';
 import '../../theme/m3.dart';
 import '../../theme/tokens.dart';
-import '../../theme/unlock_badge.dart';
 import 'entry_badge.dart';
 import '../../config/dialer_chains.dart' show supportsDialerType;
 import '../../state/dialers.dart';
 import 'dialer_editor.dart';
 import 'group_reveal.dart';
 import 'mesh_badge.dart';
+import 'node_info_badge.dart';
 import 'node_parts.dart';
 
 const _gridSpacing = 8.0;
 
 /// 节点格的尺寸：手机按 ANodes（内边距 10/12、行距 6、名 14、最矮 64、圆角 18），
-/// 宽屏两栏按 WNodes（9/11、5、13、58、16）；紧凑档同 iOS（内边距 7、名 12，没有副标题）。
+/// 宽屏两栏按 WNodes（9/11、5、13、58、16）；紧凑档同 iOS（内边距 7、名 12）。
 ({double padH, double padV, double gap, double name, double minH, double radius}) _spec(bool dense, NodeCardSize size) =>
     size == NodeCardSize.compact
     ? (padH: 9, padV: 7, gap: 5, name: 12, minH: 50, radius: 16)
@@ -43,8 +45,26 @@ const _gridSpacing = 8.0;
 TextStyle _nameStyle(double size, [Color? color]) => TextStyle(fontSize: size, fontWeight: FontWeight.w600, color: color);
 TextStyle _subStyle([Color? color]) => MeowFont.mono(size: 11, color: color);
 
-/// 节点格高度：两行（名 / 副标题 + 徽标 + 延迟胶囊）。网格是懒加载、定高的（mainAxisExtent），不能让格子自己撑开，
+/// 第二行小标（喵窝 / 主控指定入口 / 信息按钮）每颗胶囊的高度，也是这一行的最小高度（同 iOS：22，紧凑 20）。
+double _badgeHit(NodeCardSize size) => size == NodeCardSize.compact ? 20 : 22;
+
+/// 紧凑档的延迟只画数字：点按范围的最小高度。
+const _plainLatencyHit = 20.0;
+
+/// 手机（窄屏、没有侧栏）上没有紧凑档（用户 2026-12-13，同 iOS）：尺寸选择里不列，存着紧凑的按标准显示。宽屏三档都有。
+List<NodeCardSize> cardSizeChoices({required bool phone}) =>
+    [for (final v in NodeCardSize.values) if (!phone || v != NodeCardSize.compact) v];
+
+NodeCardSize shownCardSize(NodeCardSize stored, {required bool phone}) =>
+    phone && stored == NodeCardSize.compact ? NodeCardSize.standard : stored;
+
+/// 延迟放在哪：手机的标准档（两列，格子窄）第一行只放节点名，延迟在右下角（小标的右边）、胶囊收窄；
+/// 大档与宽屏（平板 / 桌面）在右上角、和节点名同一行（用户 2026-12-13，同 iOS 的 `latencyBelow`）。
+bool latencyBelowName(NodeCardSize size, {required bool phone}) => phone && size == NodeCardSize.standard;
+
+/// 节点格高度：两行（名 [+ 延迟] / 副标题 + 小标 [+ 延迟]），不加第三行。网格是懒加载、定高的（mainAxisExtent），不能让格子自己撑开，
 /// 所以按主题字样和文字缩放量出来——写死的话文字继承 M3 bodyMedium 的行高 1.43，字号调大一档第二行就越出格子底边。
+/// 小标主控下发了才有：第二行按「有小标」算，有没有小标的格子一样高。
 double _nodeCellExtent(BuildContext context, bool dense, NodeCardSize size) {
   final s = _spec(dense, size);
   final scaler = MediaQuery.textScalerOf(context);
@@ -63,12 +83,12 @@ double _nodeCellExtent(BuildContext context, bool dense, NodeCardSize size) {
 
   // 样例带中文和国旗：CJK 字体与彩色 emoji 的行高都比拉丁字母高
   final name = lineHeight(_nameStyle(s.name), 'Ag节点🇺🇸');
-  final sub = [
-    if (size != NodeCardSize.compact) lineHeight(_subStyle(), 'vless · reality 直连'),
-    lineHeight(MeowFont.mono(size: 11, weight: FontWeight.w700), '88 ms超时') + 4,   // 延迟胶囊上下 padding 2+2
-    19.0,   // 奖牌 15 + 点按边距 2+2
-  ].max;
-  return math.max(s.minH, s.padV * 2 + name + s.gap + sub).ceilToDouble();
+  // 延迟胶囊上下 padding 2+2（紧凑档只画数字、没有胶囊，点按范围至少 [_plainLatencyHit] 高）；
+  // 它在第一行还是第二行看档位与屏宽，两行都按放得下它算
+  final ms = lineHeight(MeowFont.mono(size: 11, weight: FontWeight.w700), '88 ms超时');
+  final chip = size == NodeCardSize.compact ? math.max(_plainLatencyHit, ms) : ms + 4;
+  final sub = [lineHeight(_subStyle(), 'vless · reality 直连'), chip, _badgeHit(size)].max;
+  return math.max(s.minH, s.padV * 2 + math.max(name, chip) + s.gap + sub).ceilToDouble();
 }
 
 /// url-test / fallback 组正在切换的目标：组名 → 节点名（乐观高亮 + 格子转圈，核心回报后清掉）。
@@ -135,7 +155,7 @@ Future<void> pickNode(WidgetRef ref, Group group, Proxy proxy) async {
   }
 }
 
-/// 列数跟着网格宽度走：手机紧凑 3 列、标准 2 列、大卡 1 列（同 iOS），更宽（平板、宽屏右栏）按最小格宽加列。
+/// 列数跟着网格宽度走：紧凑至少 3 列（手机上没有这一档，见 [shownCardSize]）、标准 2 列、大卡 1 列（同 iOS），更宽（平板、宽屏右栏）按最小格宽加列。
 int nodeColumns(double width, NodeCardSize size) {
   final (minCols, minWidth) = switch (size) {
     NodeCardSize.compact => (3, 112.0),
@@ -202,6 +222,7 @@ class NodeSliverGrid extends ConsumerWidget {
     final badges = ref.watch(dialerBadgesProvider);
     final badgeHeight = badges.isNotEmpty && nodes.any((n) => badges.containsKey(n.name))
         ? math.max(26.0, MediaQuery.textScalerOf(context).scale(12) * 1.6 + 8) : 0.0;
+    final latencyBelow = latencyBelowName(size, phone: !ref.watch(isWideLayoutProvider));
     VoidCallback? tapOf(Proxy p) => selectable
         ? () {
             // select 组点已选中的那个什么都不变，不震；url-test / fallback 组点了不是固定就是取消固定，都算换了
@@ -230,6 +251,7 @@ class NodeSliverGrid extends ConsumerWidget {
                   mode: mode,
                   dense: dense,
                   size: size,
+                  latencyBelow: latencyBelow,
                   onTap: tapOf(p),
                 ),
         );
@@ -255,7 +277,9 @@ String nodeSubtitle(Proxy proxy, ProxyMeta? meta, MeowTokens mm) {
 
 bool _testable(Proxy proxy) => !const {'REJECT', 'REJECT-DROP', 'PASS'}.contains(proxy.name.toUpperCase());
 
-/// 节点格：地区码 + 名（+ 图钉）；行 2 协议 / 安全性副标题 + 回程奖牌 + 解锁 + 延迟胶囊（点 = 测该成员）。
+/// 节点格，两行：行 1 节点名（+ 图钉）[+ 右上角的延迟]；行 2 左边协议 / 安全性副标题，右边小标 [+ 右下角的延迟]。
+/// 延迟在哪一行见 [latencyBelowName]；点延迟 = 测该成员。小标只有符号、不带字：喵窝、主控指定入口各一颗，
+/// 回程 + 解锁合成一颗信息按钮（[NodeInfoBadge]）；主控下发了才有，没有的不画、不留空壳。
 /// 白卡；选中 = 柔粉底 + 玫红 2px 描边。
 class _NodeCell extends ConsumerWidget {
   const _NodeCell({
@@ -268,6 +292,7 @@ class _NodeCell extends ConsumerWidget {
     required this.mode,
     required this.dense,
     required this.size,
+    required this.latencyBelow,
     required this.onTap,
     required this.upstream,
   });
@@ -285,6 +310,9 @@ class _NodeCell extends ConsumerWidget {
   final LatencyMode mode;
   final bool dense;
   final NodeCardSize size;
+
+  /// 延迟放在第二行最右（手机标准档），否则在第一行右侧
+  final bool latencyBelow;
   final VoidCallback? onTap;
   final String? upstream;
 
@@ -299,9 +327,70 @@ class _NodeCell extends ConsumerWidget {
     final delay = ref.watch(
       getDelayProvider(proxyName: proxy.name, testUrl: group.testUrl),
     );
-    final medal = ref.watch(nodeMedalsProvider.select((m) => m[proxy.name]));
-    final unlocks = ref.watch(nodeUnlocksProvider.select((m) => m[proxy.name]));
+    // 「节点小标」里关掉的那一项不取数据：不参与信息按钮的颜色，气泡里也没有那一段
+    final show = ref.watch(nodeBadgeSwitchesProvider);
+    final medal = show.route ? ref.watch(nodeMedalsProvider.select((m) => m[proxy.name])) : null;
+    final unlocks = show.unlock ? ref.watch(nodeUnlocksProvider.select((m) => m[proxy.name])) : null;
+    final hasEntry = show.entry && ref.watch(nodeEntryOverrideProvider(proxy.name).select((e) => e != null));
+    final viaMesh = ref.watch(meshWhitelistNodesProvider.select((m) => m.contains(proxy.name)));
     final testable = _testable(proxy);
+
+    final glyph = compact || dense ? 13.0 : 14.0;
+    final hit = _badgeHit(size);
+    // 小标都带和延迟胶囊同色的胶囊底，彼此隔 4
+    final badges = <Widget>[
+      if (hasEntry) EntryOverrideBadge(proxy.name, size: glyph, fill: mm.card2, hit: hit),
+      if (viaMesh) MeshViaBadge(proxy.name, size: glyph, fill: mm.card2, hit: hit),
+      if (nodeInfoTone(medal, unlocks) != null)
+        NodeInfoBadge(node: proxy.name, medal: medal, unlocks: unlocks, size: glyph, fill: mm.card2, hit: hit),
+    ];
+    final Widget? latency = busy
+        ? Padding(
+            padding: const EdgeInsets.only(left: 6, right: 8),
+            child: SizedBox(
+              width: 12,
+              height: 12,
+              child: CircularProgressIndicator(strokeWidth: 1.6, color: mm.accent),
+            ),
+          )
+        : testable
+        ? Padding(
+            padding: EdgeInsets.only(left: latencyBelow && badges.isNotEmpty ? 4 : 6),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                MeowHaptics.tap();
+                proxyDelayTest(proxy, group.testUrl);
+              },
+              // 紧凑档格子太窄：只画数字、不画胶囊底（同 iOS），点按范围至少 22×20；手机标准档胶囊收窄
+              child: compact
+                  ? Container(
+                      constraints: const BoxConstraints(minWidth: 22, minHeight: _plainLatencyHit),
+                      alignment: Alignment.centerRight,
+                      child: MsChip(delay, mode: mode),
+                    )
+                  : MsChip(delay, mode: mode, bg: mm.card2, padH: latencyBelow ? 5 : null),
+            ),
+          )
+        : null;
+    final nameTail = <Widget>[
+      if (nested) ...[
+        const SizedBox(width: 4),
+        Icon(Icons.layers_rounded, size: 14, color: mm.t2),
+      ],
+      if (pinned) ...[
+        const SizedBox(width: 4),
+        Tooltip(
+          message: '已固定，点组内第一个节点恢复自动选择',
+          child: Icon(Icons.push_pin_rounded, size: dense ? 13 : 14, color: mm.accent),
+        ),
+      ],
+      if (!latencyBelow && latency != null) latency,
+    ];
+    final subTail = <Widget>[
+      for (final (i, b) in badges.indexed) ...[SizedBox(width: i == 0 ? 6 : 4), b],
+      if (latencyBelow && latency != null) latency,
+    ];
 
     final cs = context.cs;
     final radius = BorderRadius.circular(s.radius);
@@ -321,68 +410,29 @@ class _NodeCell extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Row(
-              children: [
-                // 成员是代理组时画它自己的 icon（没配就不画）
-                if (nested) NestedGroupIcon(proxy.name, size: dense ? 16 : 18),
-                Expanded(
-                  child: Text(
-                    proxy.name,   // 国旗原样显示，和代理组名一个画法
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: _nameStyle(s.name, mm.t1),
-                  ),
-                ),
-                if (nested) ...[
-                  const SizedBox(width: 4),
-                  Icon(Icons.layers_rounded, size: 14, color: mm.t2),
-                ],
-                if (pinned) ...[
-                  const SizedBox(width: 4),
-                  Tooltip(
-                    message: '已固定，点组内第一个节点恢复自动选择',
-                    child: Icon(Icons.push_pin_rounded, size: dense ? 13 : 14, color: mm.accent),
-                  ),
-                ],
-              ],
-            ),
-            SizedBox(height: s.gap),
             FitRow(
+              // 成员是代理组时画它自己的 icon（没配就不画）
+              head: nested ? NestedGroupIcon(proxy.name, size: dense ? 16 : 18) : null,
               text: Text(
-                compact ? '' : subtitle,
+                proxy.name,   // 国旗原样显示，和代理组名一个画法
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: _subStyle(mm.t2),
+                style: _nameStyle(s.name, mm.t1),
               ),
-              tail: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // 徽标自带 2 的点按边距，间距按视觉 6 配；主控指定入口的小标没有覆盖时不占位
-                  EntryOverrideBadge(proxy.name, size: dense ? 13 : 14),
-                  // 经喵窝拨号的白名单节点（不是时不占位）
-                  MeshViaBadge(proxy.name, size: dense ? 13 : 14),
-                  if (medal != null) ...[const SizedBox(width: 4), MedalBadge(medal, size: dense ? 14 : 15)],
-                  if (unlocks != null) ...[const SizedBox(width: 4), UnlockBadge(unlocks, size: dense ? 13 : 14)],
-                  if (busy)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 6, right: 8),
-                      child: SizedBox(
-                        width: 12,
-                        height: 12,
-                        child: CircularProgressIndicator(strokeWidth: 1.6, color: mm.accent),
-                      ),
-                    )
-                  else if (testable) ...[
-                    SizedBox(width: medal != null || unlocks != null ? 4 : 6),
-                    GestureDetector(
-                      onTap: () {
-                        MeowHaptics.tap();
-                        proxyDelayTest(proxy, group.testUrl);
-                      },
-                      child: MsChip(delay, mode: mode, bg: mm.card2),
-                    ),
-                  ],
-                ],
+              tail: nameTail.isEmpty ? null : Row(mainAxisSize: MainAxisSize.min, children: nameTail),
+            ),
+            SizedBox(height: s.gap),
+            // 这一行至少有一颗小标那么高：有没有小标的格子，两行的位置都一样
+            ConstrainedBox(
+              constraints: BoxConstraints(minHeight: hit),
+              child: FitRow(
+                text: Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _subStyle(mm.t2),
+                ),
+                tail: subTail.isEmpty ? null : Row(mainAxisSize: MainAxisSize.min, children: subTail),
               ),
             ),
             if (upstream != null && edit != null)

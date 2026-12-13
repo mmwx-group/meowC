@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../app/strings.dart';
 import '../panel/models.dart';
-import 'popover.dart';
 import 'tokens.dart';
 
 /// 类型徽标：caption2 等宽，底同色 0.16。
@@ -101,33 +100,50 @@ String? builtinSubtitle(String name) => switch (name.toUpperCase()) {
   _ => null,
 };
 
-/// 节点奖牌（服务端判定）：金 / 银；点按弹三网回程明细，点其他地方关闭。
+/// 节点小标的外壳。[fill] 非 null = 节点格里带胶囊底的那颗（底色同延迟胶囊，符号居中在 [hit] 见方里、左右再留 2，
+/// 点按范围就是整颗胶囊——裸符号贴着延迟胶囊排容易点到测速）；null = 裸符号、四周 2 的点按边距（组卡当前节点后面）。
+class BadgeShell extends StatelessWidget {
+  const BadgeShell({super.key, required this.child, this.fill, this.hit = 22});
+
+  final Widget child;
+  final Color? fill;
+  final double hit;
+
+  @override
+  Widget build(BuildContext context) {
+    if (fill == null) return Padding(padding: const EdgeInsets.all(2), child: child);
+    return Container(
+      width: hit + 4,
+      height: hit,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(hit / 2)),
+      child: child,
+    );
+  }
+}
+
+/// 回程奖牌的符号（服务端判定）：金 / 银的五角星，三网回程明细的头行用。节点页上点开明细的是合并后的信息按钮
+/// （pages/proxies/node_info_badge.dart）。
 class MedalBadge extends StatelessWidget {
-  const MedalBadge(this.medal, {super.key, this.size = 14, this.tappable = true});
+  const MedalBadge(this.medal, {super.key, this.size = 14});
   final NodeMedal medal;
   final double size;
-  final bool tappable;
 
   @override
   Widget build(BuildContext context) {
     // 五角星、无底纯色；金 / 银取主题 token（设计稿 --gold / --silver，深浅色各一套）
     final mm = context.mm;
-    final icon = Icon(Icons.star_rounded, size: size, color: medal.medal == 'gold' ? mm.gold : mm.silver);
-    if (!tappable) return icon;
-    return Builder(
-      builder: (ctx) => GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => showAnchoredPopover(ctx, builder: (_) => MedalDetail(medal: medal)),
-        child: Padding(padding: const EdgeInsets.all(2), child: icon),
-      ),
-    );
+    return Icon(Icons.star_rounded, size: size, color: medal.medal == 'gold' ? mm.gold : mm.silver);
   }
 }
 
 /// 三网回程明细：每个运营商一行。
 class MedalDetail extends StatelessWidget {
-  const MedalDetail({super.key, required this.medal});
+  const MedalDetail({super.key, required this.medal, this.sectionTitle});
   final NodeMedal medal;
+
+  /// 非 null = 头行写这个小标题、不写节点名（信息按钮的气泡里节点名只在最上面写一次）
+  final String? sectionTitle;
 
   static String carrierCN(String c) => switch (c.toLowerCase()) {
     'telecom' || 'ct' => '电信',
@@ -150,9 +166,9 @@ class MedalDetail extends StatelessWidget {
         children: [
           Row(
             children: [
-              MedalBadge(medal, size: 16, tappable: false),
+              MedalBadge(medal, size: 16),
               const SizedBox(width: 6),
-              Expanded(child: Text(medal.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: MeowFont.footnote, fontWeight: FontWeight.w600, color: mm.t1))),
+              Expanded(child: Text(sectionTitle ?? medal.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: MeowFont.footnote, fontWeight: FontWeight.w600, color: mm.t1))),
               const SizedBox(width: 8),
               Text(gold ? '金牌' : '银牌', style: TextStyle(fontSize: MeowFont.caption2, fontWeight: FontWeight.w600, color: gold ? mm.orange : mm.t3)),
             ],

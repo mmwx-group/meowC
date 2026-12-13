@@ -2,10 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../panel/models.dart';
 import '../panel/unlock_catalog.dart';
-import 'popover.dart';
 import 'tokens.dart';
 
-/// 三态的颜色 / 图标，同主控：金开锁 = 全部解锁（与回程金牌同色），绿开锁 = 部分解锁，灰闭锁 = 一个都没解锁。
+/// 解锁详情头行那把锁的三态颜色 / 图标，同主控：金开锁 = 全部解锁（与回程金牌同色），绿开锁 = 部分解锁，灰闭锁 = 一个都没解锁。
 Color unlockLevelColor(UnlockLevel level, MeowTokens mm) => switch (level) {
   UnlockLevel.full => mm.gold,
   UnlockLevel.partial => mm.good,
@@ -14,33 +13,13 @@ Color unlockLevelColor(UnlockLevel level, MeowTokens mm) => switch (level) {
 
 IconData unlockLevelIcon(UnlockLevel level) => level == UnlockLevel.none ? Icons.lock_rounded : Icons.lock_open_rounded;
 
-/// 节点解锁徽标（无底纯色符号，与奖牌同模具）；点按弹分类详情，点其他地方关闭。
-class UnlockBadge extends StatelessWidget {
-  const UnlockBadge(this.node, {super.key, this.size = 14});
-
-  final NodeUnlocks node;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final level = node.level;
-    return Builder(
-      builder: (ctx) => GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => showAnchoredPopover(ctx, builder: (_) => UnlockDetail(node: node)),
-        child: Padding(
-          padding: const EdgeInsets.all(2),
-          child: Icon(unlockLevelIcon(level), size: size, color: unlockLevelColor(level, context.mm)),
-        ),
-      ),
-    );
-  }
-}
-
 /// 详情：头行「节点名 · 解锁 n/m」→ 分类选项卡（流媒体 / AI / 交易所 / 其他，带 x/y）→ 逐行服务 + 状态 + 地区 → 页脚说明。
 class UnlockDetail extends StatefulWidget {
-  const UnlockDetail({super.key, required this.node});
+  const UnlockDetail({super.key, required this.node, this.sectionTitle});
   final NodeUnlocks node;
+
+  /// 非 null = 头行写这个小标题、不写节点名（见 [MedalDetail.sectionTitle]）
+  final String? sectionTitle;
 
   /// 记住上次看的分类
   static UnlockCategory lastTab = UnlockCategory.streaming;
@@ -76,7 +55,7 @@ class _UnlockDetailState extends State<UnlockDetail> {
               Icon(unlockLevelIcon(widget.node.level), size: 14, color: unlockLevelColor(widget.node.level, mm)),
               const SizedBox(width: 6),
               Expanded(
-                child: Text(widget.node.name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                child: Text(widget.sectionTitle ?? widget.node.name, maxLines: 1, overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: MeowFont.footnote, fontWeight: FontWeight.w600, color: mm.t1)),
               ),
               const SizedBox(width: 8),
