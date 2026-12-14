@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:bett_box/meowx/panel/po0.dart';
 import 'package:bett_box/models/meow.dart';
 import 'package:bett_box/meowx/state/po0_reporter.dart';
@@ -268,6 +270,182 @@ void main() {
         'po0 加白 https://1.2.3.4/api/firewall/pgnfw_••••wxyz/add 失败：'
         'Post "https://1.2.3.4/api/firewall/pgnfw_••••wxyz/add": context deadline exceeded',
       );
+    });
+  });
+
+  group('主控条目在本机修改（Design/po0-panel-override.md）', () {
+    // 主控给的：带加白地址与槽位；另一台没槽位、IPv6、带端口
+    const a = Po0Server(
+      serverId: 2,
+      name: 'AgentB-Exit',
+      ip: '209.248.57.93',
+      token: 'pgnfw_abcd1234wxyz',
+      slot: 1,
+      url: 'https://fw.panel.example/api/firewall/pgnfw_abcd1234wxyz/add?slot=1',
+      address: 'fw.panel.example',
+      panelHost: 'panel.example.com',
+    );
+    const b = Po0Server(
+      serverId: 3,
+      name: 'v6',
+      ip: '2001:db8::9',
+      token: 'pgnfw_efgh5678ijkl',
+      url: 'https://[2001:db8::9]:8443/api/firewall/pgnfw_efgh5678ijkl/add',
+      panelHost: 'panel.example.com',
+    );
+
+    test('解析：记下 address 与主控主机名（小写）；键 = 主控主机名#server_id，server_id 缺失 / 0 时退回 url', () {
+      final list = Po0Server.parse({
+        'success': true,
+        'servers': [
+          {...server, 'address': 'fw.panel.example'},
+          {'name': 'no-id', 'token': 'pgnfw_x', 'url': 'https://1.2.3.4/api/firewall/pgnfw_x/add'},
+        ],
+      }, panelHost: 'Panel.Example.COM');
+      expect(list[0].address, 'fw.panel.example');
+      expect(list[0].panelHost, 'panel.example.com');
+      expect(list[0].overrideKey, 'panel.example.com#2');
+      expect(list[1].address, '');
+      expect(list[1].overrideKey, 'panel.example.com#url:https://1.2.3.4/api/firewall/pgnfw_x/add');
+      expect(po0PanelKey('A.example', 0, 'https://u'), 'a.example#url:https://u');
+      expect(po0PanelKey('a.example', 7, 'https://u'), 'a.example#7');
+      // 自定义条目、没传主机名的解析：主机名为空
+      expect(Po0Server.parse({'success': true, 'servers': [server]}).single.overrideKey, '#2');
+    });
+
+    test('上报地址里的主机[:端口]：规范形式，IPv6 带方括号，缺省端口不写', () {
+      expect(po0UrlAddress(a.url), 'fw.panel.example');
+      expect(po0UrlAddress(b.url), '[2001:db8::9]:8443');
+      expect(po0UrlAddress('https://1.2.3.4:443/api/firewall/t/add'), '1.2.3.4');
+      expect(po0UrlAddress('https://FW.Example.com:08443/x'), 'fw.example.com:8443');
+      expect(po0UrlAddress('not a url'), isNull);
+    });
+
+    test('有效条目：没覆盖 / 只有 enabled:true 原样用主控 url；关掉 → 不报', () {
+      expect(identical(po0PanelTarget(a, null), a), isTrue);
+      expect(identical(po0PanelTarget(a, const Po0PanelOverride(enabled: true)), a), isTrue);
+      expect(po0PanelTarget(a, const Po0PanelOverride(enabled: false)), isNull);
+      // 关掉的同时改了地址：也不报；不看开关时照样算出改后的样子（列表里显示用）
+      const off = Po0PanelOverride(address: '5.6.7.8', enabled: false);
+      expect(po0PanelTarget(a, off), isNull);
+      expect(po0ApplyOverride(a, off).url, 'https://5.6.7.8/api/firewall/pgnfw_abcd1234wxyz/add?slot=1');
+      expect(po0OverrideModifies(off), isTrue);
+      expect(po0OverrideModifies(const Po0PanelOverride(enabled: false)), isFalse);
+      expect(po0OverrideModifies(null), isFalse);
+    });
+
+    test('有效条目：改地址 / token / 槽位按自定义 po0 同一拼法重拼，没改的栏跟随主控', () {
+      // 只改地址：token、槽位跟主控
+      final addr = po0PanelTarget(a, const Po0PanelOverride(address: '[2001:db8::1]:8443'))!;
+      expect(addr.url, 'https://[2001:db8::1]:8443/api/firewall/pgnfw_abcd1234wxyz/add?slot=1');
+      expect(addr.slot, 1);
+      expect(addr.name, 'AgentB-Exit');
+      expect(addr.overrideKey, a.overrideKey);
+      // 只改 token：地址取主控 url 里的主机[:端口]
+      expect(
+        po0PanelTarget(b, const Po0PanelOverride(token: 'pgnfw_NEWtoken0001'))!.url,
+        'https://[2001:db8::9]:8443/api/firewall/pgnfw_NEWtoken0001/add',
+      );
+      // 只改槽位
+      final slot = po0PanelTarget(b, const Po0PanelOverride(slot: 0))!;
+      expect(slot.url, 'https://[2001:db8::9]:8443/api/firewall/pgnfw_efgh5678ijkl/add?slot=0');
+      expect(slot.slot, 0);
+      // 槽位 -1：主控给了槽位、本机不带
+      final noSlot = po0PanelTarget(a, const Po0PanelOverride(slot: -1))!;
+      expect(noSlot.url, 'https://fw.panel.example/api/firewall/pgnfw_abcd1234wxyz/add');
+      expect(noSlot.slot, isNull);
+      // 三样都改
+      expect(
+        po0PanelTarget(a, const Po0PanelOverride(address: '1.2.3.4:8443', token: 'pgnfw_zzzz9999', slot: 9))!.url,
+        'https://1.2.3.4:8443/api/firewall/pgnfw_zzzz9999/add?slot=9',
+      );
+    });
+
+    test('保存：与主控相同的栏不记，全都相同 → null；不带槽位在主控有槽位时记 -1', () {
+      expect(
+        po0OverrideFromEdit(a, address: 'fw.panel.example', token: 'pgnfw_abcd1234wxyz', slot: 1, enabled: true),
+        isNull,
+      );
+      expect(
+        po0OverrideFromEdit(a, address: '1.2.3.4', token: 'pgnfw_abcd1234wxyz', slot: 1, enabled: true),
+        const Po0PanelOverride(address: '1.2.3.4'),
+      );
+      expect(
+        po0OverrideFromEdit(a, address: 'fw.panel.example', token: 'pgnfw_abcd1234wxyz', slot: null, enabled: true),
+        const Po0PanelOverride(slot: -1),
+      );
+      // 主控没给槽位、这里也不带：不记
+      expect(
+        po0OverrideFromEdit(b, address: '[2001:db8::9]:8443', token: 'pgnfw_efgh5678ijkl', slot: null, enabled: true),
+        isNull,
+      );
+      expect(
+        po0OverrideFromEdit(b, address: '[2001:db8::9]:8443', token: 'pgnfw_efgh5678ijkl', slot: 3, enabled: false),
+        const Po0PanelOverride(slot: 3, enabled: false),
+      );
+      expect(
+        po0OverrideFromEdit(a, address: 'fw.panel.example', token: 'pgnfw_other0000', slot: 1, enabled: false),
+        const Po0PanelOverride(token: 'pgnfw_other0000', enabled: false),
+      );
+      // 存一份再按它算有效条目，与主控同值的栏仍跟随主控
+      final o = po0OverrideFromEdit(a, address: 'fw2.example', token: 'pgnfw_abcd1234wxyz', slot: 1, enabled: true);
+      expect(po0PanelTarget(a, o)!.url, 'https://fw2.example/api/firewall/pgnfw_abcd1234wxyz/add?slot=1');
+    });
+
+    test('落盘：没有的字段不写；读回相同；设置里缺省是空表', () {
+      expect(const Po0PanelOverride(slot: -1).toJson(), {'slot': -1});
+      expect(const Po0PanelOverride(address: '1.2.3.4', enabled: false).toJson(), {'address': '1.2.3.4', 'enabled': false});
+      expect(Po0PanelOverride.fromJson(const {'token': 'pgnfw_abcd', 'slot': 2}), const Po0PanelOverride(token: 'pgnfw_abcd', slot: 2));
+      expect(MeowSettings.fromJson(const {}).po0PanelOverrides, isEmpty);
+      final settings = const MeowSettings(
+        po0PanelOverrides: {'panel.example.com#2': Po0PanelOverride(address: '1.2.3.4', slot: -1)},
+      );
+      final back = MeowSettings.fromJson(json.decode(json.encode(settings.toJson())) as Map<String, Object?>);
+      expect(back.po0PanelOverrides, {'panel.example.com#2': const Po0PanelOverride(address: '1.2.3.4', slot: -1)});
+    });
+
+    test('token / 槽位输入校验', () {
+      expect(validatePo0PanelToken(' pgnfw_abcd '), isNull);
+      expect(validatePo0PanelToken(''), po0TokenEmptyMessage);
+      expect(validatePo0PanelToken('pgnfw_abcd@2'), po0PanelTokenSlotMessage);
+      expect(validatePo0PanelToken('pgnfw_abc'), po0PanelTokenInvalidMessage);
+      expect(validatePo0PanelToken('token_abcd'), po0PanelTokenInvalidMessage);
+      expect(parsePo0Slot(''), (null, null));
+      expect(parsePo0Slot(' 0 '), (0, null));
+      expect(parsePo0Slot('99'), (99, null));
+      expect(parsePo0Slot('07'), (7, null));
+      expect(parsePo0Slot('100'), (null, po0SlotInvalidMessage));
+      expect(parsePo0Slot('-1'), (null, po0SlotInvalidMessage));
+      expect(parsePo0Slot('a'), (null, po0SlotInvalidMessage));
+    });
+
+    test('合并：关掉的不报、不加直连；改后与自定义同一个上报地址时去重、主控那条在前', () {
+      final overrides = {
+        a.overrideKey: const Po0PanelOverride(address: '198.51.100.7'),
+        b.overrideKey: const Po0PanelOverride(enabled: false),
+        // 别家主控同一个 server_id 的覆盖不影响这台
+        'other.example#2': const Po0PanelOverride(enabled: false),
+      };
+      final merged = mergePo0Servers(
+        const [a, b],
+        const [
+          Po0CustomServer(address: '198.51.100.7', token: 'pgnfw_abcd1234wxyz@1'), // 与改后的 a 同一个上报地址
+          Po0CustomServer(address: 'fw.example.com', token: 'pgnfw_ijkl0000'),
+        ],
+        overrides: overrides,
+      );
+      expect(merged.map((s) => s.url), [
+        'https://198.51.100.7/api/firewall/pgnfw_abcd1234wxyz/add?slot=1',
+        'https://fw.example.com/api/firewall/pgnfw_ijkl0000/add',
+      ]);
+      expect(merged.first.name, 'AgentB-Exit');
+      // b 关掉了：它的 IPv6 不进直连规则
+      expect(po0DirectRules(po0DirectHosts(merged)), [
+        'IP-CIDR,198.51.100.7/32,DIRECT,no-resolve',
+        'DOMAIN,fw.example.com,DIRECT',
+      ]);
+      // 没有覆盖时照旧
+      expect(mergePo0Servers(const [a, b], const []).map((s) => s.url), [a.url, b.url]);
     });
   });
 }

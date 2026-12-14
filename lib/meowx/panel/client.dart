@@ -419,11 +419,12 @@ class PanelClient {
   }
 
   /// 用户登记的 po0 服务器列表（客户端 IP 加白目标）；没有时为空列表。未登录 / 出错抛 [PanelException]。
+  /// 每一条记下这台主控的主机名（本机覆盖按 `<主控主机名>#<server_id>` 认）。
   Future<List<Po0Server>> po0Servers(String token) async {
     final r = await rpc('/user/po0-servers', method: 'GET', token: token);
     final err = _error(r);
     if (err != null && r['servers'] == null) throw PanelException(err);
-    return Po0Server.parse(r);
+    return Po0Server.parse(r, panelHost: host);
   }
 }
 
