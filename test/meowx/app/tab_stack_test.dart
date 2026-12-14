@@ -1,5 +1,6 @@
 import 'package:bett_box/meowx/app/meow_tab.dart';
 import 'package:bett_box/meowx/app/tab_stack.dart';
+import 'package:bett_box/meowx/state/ui_prefs.dart';
 import 'package:bett_box/meowx/theme/motion.dart';
 import 'package:bett_box/meowx/theme/page_background.dart';
 import 'package:bett_box/meowx/theme/tokens.dart';
@@ -488,6 +489,17 @@ void main() {
       await setUpView(tester);
       await tester.pumpWidget(stack(MeowTab.home, reduce: true));
       await switchTo(tester, MeowTab.me, reduce: true);
+      expect(x(tester, MeowTab.me), 0);
+      expect(x(tester, MeowTab.home), isNull);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    });
+
+    testWidgets('外观里关掉「切页动画」：直接换页，不平推', (tester) async {
+      await setUpView(tester);
+      MeowUiRuntime.current = const MeowUiPrefs(tabAnimation: false);
+      addTearDown(() => MeowUiRuntime.current = const MeowUiPrefs());
+      await tester.pumpWidget(stack(MeowTab.home));
+      await switchTo(tester, MeowTab.me);
       expect(x(tester, MeowTab.me), 0);
       expect(x(tester, MeowTab.home), isNull);
       expect(tester.binding.hasScheduledFrame, isFalse);
