@@ -178,6 +178,9 @@ void main() {
 
   testWidgets('自定义主题色：在卡片里进下一层取色（网格 / 光谱 / 滑块 + 十六进制 + 浅深两份预览），确定后存下并退回', (tester) async {
     await _pump(tester);
+    // 外观里多了「切页动画」一行，主题色那排色块被挤到 412×892 的视口下沿外面，先滚进来再点
+    await tester.ensureVisible(find.byTooltip('自定义'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('自定义'));
     await tester.pumpAndSettle();
     expect(find.text('自定义主题色'), findsOneWidget);
