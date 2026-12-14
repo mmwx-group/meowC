@@ -312,7 +312,7 @@ void main() {
     expect(_gridColumns(tester), 1);
   });
 
-  testWidgets('紧凑档：手机上没有（存着紧凑的按标准显示、尺寸选择里不列）；宽屏仍有，也写协议副标题', (tester) async {
+  testWidgets('紧凑档：手机上也有（三列，延迟在右下角，12-14 加回）；宽屏同样三档都有，也写协议副标题', (tester) async {
     await _pump(
       tester,
       size: const Size(360, 1600),
@@ -322,13 +322,13 @@ void main() {
       ],
       textScale: 1.4,
     );
-    expect(_gridColumns(tester), 2);
-    expect(tester.widget<NodeSliverGrid>(find.byType(NodeSliverGrid)).size, NodeCardSize.standard);
+    expect(_gridColumns(tester), 3);
+    expect(tester.widget<NodeSliverGrid>(find.byType(NodeSliverGrid)).size, NodeCardSize.compact);
     expect(find.text('vless · reality · vision'), findsOneWidget);
     await tester.tap(find.byTooltip('节点视图'));
     await tester.pumpAndSettle();
     expect(find.text('卡片尺寸'), findsOneWidget);
-    expect(find.text('紧凑'), findsNothing);
+    expect(find.text('紧凑'), findsOneWidget);
     expect(find.text('标准'), findsOneWidget);
     expect(find.text('大'), findsOneWidget);
 

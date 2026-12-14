@@ -205,7 +205,6 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage> with TickerProviderSt
           final providers = ref.watch(remoteProxyProvidersProvider);
           final updating = ref.watch(updatingProxyProvidersProvider);
           void update(MeowSettings Function(MeowSettings) f) => ref.read(meowSettingProvider.notifier).updateState(f);
-          final phone = !ref.watch(isWideLayoutProvider);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -224,8 +223,8 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage> with TickerProviderSt
                 }),
               const MeowDialogLabel(S.cardSize),
               MeowSlideSegment<NodeCardSize>(
-                items: [for (final v in cardSizeChoices(phone: phone)) (v, v.label)],
-                selected: shownCardSize(meow.nodeCardSize, phone: phone),
+                items: [for (final v in NodeCardSize.values) (v, v.label)],
+                selected: meow.nodeCardSize,
                 onChanged: (v) => update((s) => s.copyWith(nodeCardSize: v)),
               ),
               const MeowDialogLabel(S.nodeBadges),
@@ -393,11 +392,7 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage> with TickerProviderSt
 
   Widget _buildNodes(BuildContext context) {
     final twoPane = ref.watch(isTwoPaneProvider);
-    // 手机（窄屏、没有侧栏）没有紧凑档：存着紧凑的按标准显示
-    final size = shownCardSize(
-      ref.watch(meowSettingProvider.select((s) => s.nodeCardSize)),
-      phone: !ref.watch(isWideLayoutProvider),
-    );
+    final size = ref.watch(meowSettingProvider.select((s) => s.nodeCardSize));
     final layoutButton = Builder(
       builder: (anchor) => RoundGlassButton(
         icon: switch (size) {
