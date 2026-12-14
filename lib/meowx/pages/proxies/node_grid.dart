@@ -51,16 +51,10 @@ double _badgeHit(NodeCardSize size) => size == NodeCardSize.compact ? 20 : 22;
 /// 紧凑档的延迟只画数字：点按范围的最小高度。
 const _plainLatencyHit = 20.0;
 
-/// 手机（窄屏、没有侧栏）上没有紧凑档（用户 2026-12-13，同 iOS）：尺寸选择里不列，存着紧凑的按标准显示。宽屏三档都有。
-List<NodeCardSize> cardSizeChoices({required bool phone}) =>
-    [for (final v in NodeCardSize.values) if (!phone || v != NodeCardSize.compact) v];
-
-NodeCardSize shownCardSize(NodeCardSize stored, {required bool phone}) =>
-    phone && stored == NodeCardSize.compact ? NodeCardSize.standard : stored;
-
-/// 延迟放在哪：手机的标准档（两列，格子窄）第一行只放节点名，延迟在右下角（小标的右边）、胶囊收窄；
-/// 大档与宽屏（平板 / 桌面）在右上角、和节点名同一行（用户 2026-12-13，同 iOS 的 `latencyBelow`）。
-bool latencyBelowName(NodeCardSize size, {required bool phone}) => phone && size == NodeCardSize.standard;
+/// 延迟放在哪：手机的标准档与紧凑档（两列 / 三列，格子窄）第一行只放节点名，延迟在右下角（小标的右边；标准档胶囊收窄、
+/// 紧凑档只画数字）；大档与宽屏（平板 / 桌面）在右上角、和节点名同一行（用户 2026-12-13，同 iOS 的 `latencyBelow`）。
+/// 12-13 一度把手机的紧凑档拿掉，12-14 用户说有的客户喜欢三列，加回来了。
+bool latencyBelowName(NodeCardSize size, {required bool phone}) => phone && size != NodeCardSize.large;
 
 /// 节点格高度：两行（名 [+ 延迟] / 副标题 + 小标 [+ 延迟]），不加第三行。网格是懒加载、定高的（mainAxisExtent），不能让格子自己撑开，
 /// 所以按主题字样和文字缩放量出来——写死的话文字继承 M3 bodyMedium 的行高 1.43，字号调大一档第二行就越出格子底边。
@@ -155,7 +149,7 @@ Future<void> pickNode(WidgetRef ref, Group group, Proxy proxy) async {
   }
 }
 
-/// 列数跟着网格宽度走：紧凑至少 3 列（手机上没有这一档，见 [shownCardSize]）、标准 2 列、大卡 1 列（同 iOS），更宽（平板、宽屏右栏）按最小格宽加列。
+/// 列数跟着网格宽度走：紧凑至少 3 列、标准 2 列、大卡 1 列（同 iOS），更宽（平板、宽屏右栏）按最小格宽加列。
 int nodeColumns(double width, NodeCardSize size) {
   final (minCols, minWidth) = switch (size) {
     NodeCardSize.compact => (3, 112.0),

@@ -52,16 +52,9 @@ void main() {
     });
   });
 
-  test('手机上没有紧凑档：不列，存着紧凑的按标准显示；宽屏三档都有', () {
-    expect(cardSizeChoices(phone: true), [NodeCardSize.standard, NodeCardSize.large]);
-    expect(cardSizeChoices(phone: false), NodeCardSize.values);
-    expect(shownCardSize(NodeCardSize.compact, phone: true), NodeCardSize.standard);
-    expect(shownCardSize(NodeCardSize.large, phone: true), NodeCardSize.large);
-    expect(shownCardSize(NodeCardSize.compact, phone: false), NodeCardSize.compact);
-  });
-
   test('延迟的位置：只有手机的标准档在右下角，其余在右上角', () {
     expect(latencyBelowName(NodeCardSize.standard, phone: true), isTrue);
+    expect(latencyBelowName(NodeCardSize.compact, phone: true), isTrue);
     expect(latencyBelowName(NodeCardSize.large, phone: true), isFalse);
     for (final size in NodeCardSize.values) {
       expect(latencyBelowName(size, phone: false), isFalse);

@@ -205,7 +205,6 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage> with TickerProviderSt
           final providers = ref.watch(remoteProxyProvidersProvider);
           final updating = ref.watch(updatingProxyProvidersProvider);
           void update(MeowSettings Function(MeowSettings) f) => ref.read(meowSettingProvider.notifier).updateState(f);
-          final phone = !ref.watch(isWideLayoutProvider);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -217,15 +216,10 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage> with TickerProviderSt
                   onChanged: (v) => update((s) => s.copyWith(proxyLayout: v)),
                 ),
               ],
-              if (ref.watch(currentProfileIdProvider) != null)
-                M3ListRow(title: '链式代理', leading: const Icon(Icons.link_rounded), onTap: () {
-                  Navigator.of(ctx).pop();
-                  _openDialer(null);
-                }),
               const MeowDialogLabel(S.cardSize),
               MeowSlideSegment<NodeCardSize>(
-                items: [for (final v in cardSizeChoices(phone: phone)) (v, v.label)],
-                selected: shownCardSize(meow.nodeCardSize, phone: phone),
+                items: [for (final v in NodeCardSize.values) (v, v.label)],
+                selected: meow.nodeCardSize,
                 onChanged: (v) => update((s) => s.copyWith(nodeCardSize: v)),
               ),
               const MeowDialogLabel(S.nodeBadges),
@@ -248,6 +242,21 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage> with TickerProviderSt
                     ),
                 ],
               ),
+              // 链式代理是跳到另一页的操作：放在设置项（布局 / 卡片尺寸 / 节点小标）之后，和更新节点集等操作排在一起（同 iOS 的菜单顺序）。
+              // 以前夹在「布局」和「卡片尺寸」两组分段按钮中间，用户嫌位置丑（2026-12-14）
+              if (ref.watch(currentProfileIdProvider) != null) ...[
+                const SizedBox(height: 14),
+                M3ListRow(
+                  title: '链式代理',
+                  subtitle: '给出口节点选前置代理',
+                  leading: const Icon(Icons.link_rounded),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    _openDialer(null);
+                  },
+                ),
+              ],
               if (providers.isNotEmpty) ...[
                 const SizedBox(height: 14),
                 M3ListRow(
@@ -393,11 +402,7 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage> with TickerProviderSt
 
   Widget _buildNodes(BuildContext context) {
     final twoPane = ref.watch(isTwoPaneProvider);
-    // 手机（窄屏、没有侧栏）没有紧凑档：存着紧凑的按标准显示
-    final size = shownCardSize(
-      ref.watch(meowSettingProvider.select((s) => s.nodeCardSize)),
-      phone: !ref.watch(isWideLayoutProvider),
-    );
+    final size = ref.watch(meowSettingProvider.select((s) => s.nodeCardSize));
     final layoutButton = Builder(
       builder: (anchor) => RoundGlassButton(
         icon: switch (size) {
