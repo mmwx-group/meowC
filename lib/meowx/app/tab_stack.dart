@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../state/ui_prefs.dart';
 import '../theme/motion.dart';
 import '../theme/page_background.dart';
 import 'meow_tab.dart';
@@ -26,7 +27,7 @@ import 'meow_tab.dart';
 /// iOS 那边同样的做法在玻璃主题下前沿有接缝暗影（用户实报），两端一起改成背景不动。
 /// 只有这 380ms 里新旧两页同时画，结束后回到只画当前页。平推中又点了别的 Tab：画面上的各页从当时的位置与透明度接着走，
 /// 新目标压在最上面推入（目标本来就在画面上 = 往回点：它从当时的位置回正、淡回不透明，其余各页淡出，压在它上面的朝来的那一侧退出）。
-/// 系统「移除动画」时直接换页。
+/// 系统「移除动画」或「我的 › 外观」里关掉「切页动画」（[MeowUiPrefs.tabAnimation]）时直接换页。
 ///
 /// 首次平推不卡（2026-10，安卓用户反馈「第一次点底栏切页卡、第二次不卡」）。第一次切到某页时光栅线程多出来的活几乎都在字形图集上：
 /// Impeller 按「字 × 字号 × 字在屏幕上横向小数像素的四档位置」各栅格化一份（引擎 impeller/typographer/text_frame.cc），
@@ -153,7 +154,9 @@ class _MeowTabStackState extends State<MeowTabStack> with SingleTickerProviderSt
         _leaving
           ..addAll(_layers.map((l) => l.tab))
           ..remove(target);
-        _layers = MeowMotion.reduced(context) ? [_Layer(target, 0, 0)] : _retarget(target);
+        _layers = MeowMotion.reduced(context) || !MeowUiRuntime.current.tabAnimation
+            ? [_Layer(target, 0, 0)]
+            : _retarget(target);
         _shown = target;
       });
       if (_layers.length > 1) {

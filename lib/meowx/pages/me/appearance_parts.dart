@@ -733,3 +733,18 @@ class MotionLevelRow extends ConsumerWidget {
     );
   }
 }
+
+/// 切页动画：关掉后切换底栏（宽屏是侧栏）标签不再左右平推，直接换页。
+class TabAnimationRow extends ConsumerWidget {
+  const TabAnimationRow({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return MeSwitchRow(
+      label: '切页动画',
+      subtitle: '关掉后切换底栏标签不再左右平推，用系统默认的切换方式',
+      value: ref.watch(meowUiPrefsProvider.select((s) => s.tabAnimation)),
+      onChanged: (v) => ref.read(meowUiPrefsProvider.notifier).update((s) => s.copyWith(tabAnimation: v)),
+    );
+  }
+}

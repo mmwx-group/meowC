@@ -157,6 +157,7 @@ class MeowUiPrefs {
   const MeowUiPrefs({
     this.preset = MeowVisualPreset.crispMist,
     this.motionLevel = MeowMotionLevel.standard,
+    this.tabAnimation = true,
     this.glassFrost = 0.5,
     this.glassTinted = false,
     this.columnsMode = HomeColumnsMode.auto,
@@ -178,6 +179,9 @@ class MeowUiPrefs {
 
   final MeowVisualPreset preset;
   final MeowMotionLevel motionLevel;
+
+  /// 切 Tab 的内容平推（缺省开）；关掉后直接换页，同系统「移除动画」时（见 MeowTabStack）
+  final bool tabAnimation;
 
   /// Dock 与弹出层的液态玻璃模糊与折射强度（0.0 = 极清透，1.0 = 更柔雾）
   final double glassFrost;
@@ -224,6 +228,7 @@ class MeowUiPrefs {
   MeowUiPrefs copyWith({
     MeowVisualPreset? preset,
     MeowMotionLevel? motionLevel,
+    bool? tabAnimation,
     double? glassFrost,
     bool? glassTinted,
     HomeColumnsMode? columnsMode,
@@ -235,6 +240,7 @@ class MeowUiPrefs {
   }) => MeowUiPrefs(
     preset: preset ?? this.preset,
     motionLevel: motionLevel ?? this.motionLevel,
+    tabAnimation: tabAnimation ?? this.tabAnimation,
     glassFrost: glassFrost ?? this.glassFrost,
     glassTinted: glassTinted ?? this.glassTinted,
     columnsMode: columnsMode ?? this.columnsMode,
@@ -277,6 +283,7 @@ class MeowUiPrefs {
   Map<String, Object?> toJson() => {
     'preset': preset.name,
     'motionLevel': motionLevel.name,
+    'tabAnimation': tabAnimation,
     'glassFrost': glassFrost,
     'glassTinted': glassTinted,
     'columnsMode': columnsMode.name,
@@ -331,6 +338,7 @@ class MeowUiPrefs {
     return MeowUiPrefs(
       preset: enumOf(MeowVisualPreset.values, json['preset'], MeowVisualPreset.crispMist),
       motionLevel: enumOf(MeowMotionLevel.values, json['motionLevel'], MeowMotionLevel.standard),
+      tabAnimation: json['tabAnimation'] != false,
       glassFrost: ((json['glassFrost'] as num?)?.toDouble() ?? 0.5).clamp(0.0, 1.0),
       glassTinted: json['glassTinted'] == true,
       columnsMode: enumOf(HomeColumnsMode.values, json['columnsMode'], HomeColumnsMode.auto),
@@ -355,6 +363,7 @@ class MeowUiPrefs {
       other is MeowUiPrefs &&
       other.preset == preset &&
       other.motionLevel == motionLevel &&
+      other.tabAnimation == tabAnimation &&
       other.glassFrost == glassFrost &&
       other.glassTinted == glassTinted &&
       other.columnsMode == columnsMode &&
@@ -370,6 +379,7 @@ class MeowUiPrefs {
   int get hashCode => Object.hash(
     preset,
     motionLevel,
+    tabAnimation,
     glassFrost,
     glassTinted,
     columnsMode,

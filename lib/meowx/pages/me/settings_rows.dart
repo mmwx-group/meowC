@@ -373,6 +373,7 @@ class AppearanceRows extends ConsumerWidget {
         const ThemePresetRow(),
         const GlassOverlayRow(),
         const MotionLevelRow(),
+        const TabAnimationRow(),
         if (meowSystemColorAvailable) const FollowSystemColorRow(),
         const ThemeColorRow(),
         if (ref.watch(appIconSupportedProvider)) const AppIconRow(),
