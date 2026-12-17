@@ -102,22 +102,32 @@ func meowPo0ReportOne(client *http.Client, url string) Po0ReportResult {
 	return res
 }
 
-var meowPo0TokenSegment = regexp.MustCompile(`/api/firewall/[^/?#"\s]+`)
+// 上报地址里的 token（v1 在 `/api/firewall/<token>` 那段、v2 在查询串 `token=`），以及散落在别处的 `pgnfw_…`
+var (
+	meowPo0TokenSegment = regexp.MustCompile(`(/api/firewall/|[?&]token=)([^/?#&"\s]+)`)
+	meowPo0BareToken    = regexp.MustCompile(`pgnfw_[A-Za-z0-9_-]+`)
+)
 
-// meowPo0Redact 把上报地址里 `/api/firewall/<token>` 那段换成脱敏写法（同 Dart 端 maskPo0Token：
-// `pgnfw_••••` + 最后 4 个字符，密钥部分少于 8 个字符时只留 `pgnfw_••••`；不是 pgnfw_ 开头的一律 `••••`）。
+// meowPo0Redact 把文字里的 po0 token 换成脱敏写法（同 Dart 端 redactPo0），写日志前过一遍。
 func meowPo0Redact(s string) string {
-	return meowPo0TokenSegment.ReplaceAllStringFunc(s, func(m string) string {
-		token := strings.TrimPrefix(m, "/api/firewall/")
-		masked := "••••"
-		if key, ok := strings.CutPrefix(token, "pgnfw_"); ok {
-			masked = "pgnfw_••••"
-			if len(key) >= 8 {
-				masked += key[len(key)-4:]
-			}
-		}
-		return "/api/firewall/" + masked
+	s = meowPo0TokenSegment.ReplaceAllStringFunc(s, func(m string) string {
+		p := meowPo0TokenSegment.FindStringSubmatch(m)
+		return p[1] + meowPo0Mask(p[2])
 	})
+	return meowPo0BareToken.ReplaceAllStringFunc(s, meowPo0Mask)
+}
+
+// meowPo0Mask：`pgnfw_••••` + 最后 4 个字符（密钥部分少于 8 个字符时只留 `pgnfw_••••`）；不是 pgnfw_ 开头的一律 `••••`
+// （同 Dart 端 maskPo0Token）。
+func meowPo0Mask(token string) string {
+	key, ok := strings.CutPrefix(token, "pgnfw_")
+	if !ok {
+		return "••••"
+	}
+	if len(key) < 8 {
+		return "pgnfw_••••"
+	}
+	return "pgnfw_••••" + key[len(key)-4:]
 }
 
 // handleMeowPo0Report 并发向每个 url 发一次空 body 的 POST（kind=ggy 时是 GET），逐个返回状态码与响应体 / 错误。

@@ -70,7 +70,13 @@ func TestMeowPo0Redact(t *testing.T) {
 		`Post "https://1.2.3.4/api/firewall/pgnfw_abcd1234wxyz/add?slot=2": dial tcp 1.2.3.4:443: i/o timeout`: `Post "https://1.2.3.4/api/firewall/pgnfw_••••wxyz/add?slot=2": dial tcp 1.2.3.4:443: i/o timeout`,
 		"https://fw.example.com:8443/api/firewall/pgnfw_abcd123/add":                                           "https://fw.example.com:8443/api/firewall/pgnfw_••••/add",
 		"https://[::1]/api/firewall/secret/add":                                                                "https://[::1]/api/firewall/••••/add",
-		"no token here":                                                                                        "no token here",
+		// v2 链接的 token 在查询串里
+		`Get "https://console.example/x/api/firewall.php?action=add&serviceId=4321&token=pgnfw_abcd1234wxyz&slot=0": EOF`: `Get "https://console.example/x/api/firewall.php?action=add&serviceId=4321&token=pgnfw_••••wxyz&slot=0": EOF`,
+		"https://console.example/x/api/firewall.php?token=secret&serviceId=1":                                             "https://console.example/x/api/firewall.php?token=••••&serviceId=1",
+		// 散落在文字里的
+		`{"message":"pgnfw_abcd1234wxyz not found"}`: `{"message":"pgnfw_••••wxyz not found"}`,
+		"pgnfw_abcd-1234_wxyz@2":                     "pgnfw_••••wxyz@2",
+		"no token here":                              "no token here",
 	}
 	for in, want := range cases {
 		if got := meowPo0Redact(in); got != want {
