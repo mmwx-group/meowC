@@ -103,4 +103,37 @@ void main() {
 
     expect({first, second}, hasLength(2));
   });
+
+  test('批量测速的名额：同时不超过上限，空出一个补一个，失败也归还', () async {
+    final gate = DelayTestGate(2);
+    final actions = List.generate(4, (_) => Completer<void>());
+    final started = <int>[];
+    final results = [
+      for (var i = 0; i < actions.length; i++)
+        gate.run(() {
+          started.add(i);
+          return actions[i].future;
+        }),
+    ];
+
+    await pumpEventQueue();
+    expect(started, [0, 1]);
+
+    // 不等同一批的 0，1 一完就补上 2
+    actions[1].complete();
+    await pumpEventQueue();
+    expect(started, [0, 1, 2]);
+
+    final failed = expectLater(results[0], throwsStateError);
+    actions[0].completeError(StateError('测速失败'));
+    await failed;
+    await pumpEventQueue();
+    expect(started, [0, 1, 2, 3]);
+
+    actions[2].complete();
+    actions[3].complete();
+    await Future.wait(results.skip(1));
+    await gate.run(() async => started.add(4));
+    expect(started, [0, 1, 2, 3, 4]);
+  });
 }
