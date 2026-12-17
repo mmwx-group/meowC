@@ -15,8 +15,7 @@ final launchLatencyProvider = Provider<LaunchLatencyTest>(LaunchLatencyTest.new)
 /// 冷启动后给全部节点测一次延迟（同 macOS / iOS）：节点与超时和节点页「全部测速」一样，一次启动只测一轮，切回前台不重测。
 /// 用户同时手动测也不会重复发——同一节点的请求在 delayTest 里合并。
 ///
-/// 每次只交给 delayTest 10 个（同 iOS / 核心健康检查的并发），不像手动那样一次 250 个：几百个请求一起发会占住主线程
-/// 好几秒（模拟器实测 300 个节点卡 4 秒），刚启动时界面就不跟手；卡过 6 秒时外层超时先到，测好的也全部记成超时。
+/// 每次只交给 delayTest 10 个（同 iOS 的并发）：刚启动时界面、核心与第一次连接都在忙，自动测速让着它们。
 class LaunchLatencyTest {
   LaunchLatencyTest(
     this._ref, {
