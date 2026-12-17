@@ -858,20 +858,6 @@ final _urlErrorPrefix = RegExp(r'^[A-Za-z]+ "[^"]*": ');
 /// 核心回的错误 → 界面里的失败原因：去掉 url.Error 带的整个地址，剩下的 token 换成脱敏写法。
 String po0ErrorText(String error) => redactPo0(error.trim().replaceFirst(_urlErrorPrefix, ''));
 
-/// 应答开头（v2 的成功应答没人实测过，先记进日志）：脱敏、空白并成一个空格，最多 [max] 字节。
-String po0BodyHead(String body, {int max = 160}) {
-  final text = redactPo0(body).replaceAll(RegExp(r'\s+'), ' ').trim();
-  final out = StringBuffer();
-  var left = max;
-  for (final rune in text.runes) {
-    final c = String.fromCharCode(rune);
-    left -= utf8.encode(c).length;
-    if (left < 0) break;
-    out.write(c);
-  }
-  return out.toString();
-}
-
 /// 列表里一台 po0 的脱敏写法：`地址 · pgnfw_••••<后4位>[@N]`（地址、token 与槽位都从上报地址里取）；
 /// v2 的主机全都一样，写 `v2 · serviceId <n> · 脱敏 token`。
 /// 取不出地址的退回只给脱敏 token。

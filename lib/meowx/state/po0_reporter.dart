@@ -255,8 +255,6 @@ class Po0Reporter {
       var name = servers.firstWhereOrNull((s) => s.url == r.url)?.name ?? r.url;
       if (v2 && name.isEmpty) name = po0UrlLabel(r.url);
       log(describeResult(name, r));
-      // v2 的成功应答没人实测过：格式确认后去掉
-      if (v2 && r.status == 200) log('po0 加白 $name 的应答：${po0BodyHead(r.body)}');
       fresh[r.url] = Po0Result.judge(r, at: now);
     }
     // 核心漏回的（不该发生）记成失败，免得界面停在上一次的结论

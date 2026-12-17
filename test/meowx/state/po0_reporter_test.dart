@@ -506,7 +506,7 @@ void main() {
       h.dispose();
     });
 
-    test('日志：v2 没名字写 serviceId + 脱敏 token；200 时另记应答开头；哪里都没有完整 token', () async {
+    test('日志：v2 没名字写 serviceId + 脱敏 token；不记应答原文；哪里都没有完整 token', () async {
       final h = _Harness(enabled: true, interval: const Duration(hours: 1))..servers = [server(Po0Version.v2, name: '')];
       h.reply = (urls) => json.encode([
         {'url': urls.single, 'status': 200, 'body': '{"code":200,"echo":"pgnfw_FAKEpanel1111"}'},
@@ -514,7 +514,6 @@ void main() {
       await h.reporter.refresh(force: true);
       expect(h.logs, [
         'po0 加白 v2 · serviceId 4321 · pgnfw_••••1111：白名单 0/?，当前 IP ?',
-        'po0 加白 v2 · serviceId 4321 · pgnfw_••••1111 的应答：{"code":200,"echo":"pgnfw_••••1111"}',
       ]);
       h.reply = (urls) => json.encode([
         {'url': urls.single, 'error': 'Get "${urls.single}": EOF'},

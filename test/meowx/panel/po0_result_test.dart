@@ -350,15 +350,19 @@ void main() {
       expect(_judge(v2, body: {...list, 'data': {'enabled': false}}).kind, Po0ResultKind.success);
       expect(_judge(v2, body: {'code': 200, 'message': 'ok'}).summary, '已加白');
       expect(_judge(v2, body: html).summary, '失败：应答无法解析');
+      // 真实的成功应答（2026-12-16 实测的形状，地址与 token 是假的）：currentIp 自带 /24
+      final real = _judge(
+        v2,
+        body:
+            '{"enabled":true,"whitelist":[{"ip":"198.51.100.0/24","slot":0},{"ip":"203.0.113.0/24","slot":null}],"limit":5,"currentIp":"203.0.113.0/24","tokenAvailable":true,"token":"pgnfw_FAKEtoken00001234"}',
+      );
+      expect((real.summary, real.currentIp), ('已加白 · 2/5', '203.0.113.0/24'));
     });
 
-    test('连接错误、message 里回显的 token 都脱敏；应答开头脱敏后最多 160 字节', () {
+    test('连接错误、message 里回显的 token 都脱敏', () {
       expect(_judge(v2, status: 0, error: 'Get "$v2": x509: unknown authority').summary, '失败：x509: unknown authority');
       final r = _judge(v2, status: 400, body: {'message': 'bad pgnfw_FAKEtoken00001234'});
       expect(r.summary, '失败：HTTP 400：bad pgnfw_••••1234');
-      final head = po0BodyHead('{"token":"pgnfw_FAKEtoken00001234",\n  "x":"${'加白' * 100}"}');
-      expect(head, startsWith('{"token":"pgnfw_••••1234", "x":"加白'));
-      expect(utf8.encode(head).length, inInclusiveRange(157, 160));
     });
   });
 }
