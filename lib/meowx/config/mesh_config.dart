@@ -1,6 +1,8 @@
 // 喵窝（主控内置的组网）与订阅里的 Tailscale 组网节点：「组网」三选一的规则、运行配置的改写、TUN 路由的调整。
 // 全是纯函数，可单测；状态与主控交互在 lib/meowx/state/mesh.dart。设计见 MeowX 仓库 Design/meshnet.md §8 / §10。
 import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:bett_box/models/meow.dart';
 
@@ -165,6 +167,76 @@ List<String> meshActiveSites(Iterable<String> routes, Iterable<String> localIPv4
 List<String> meshTunRoutes(MeowMesh mesh, Iterable<String> localIPv4s) {
   if (!mesh.enabled || mesh.controlUrl.isEmpty) return const [];
   return [meshDeviceCidr, ...meshActiveSites(mesh.routes, localIPv4s).where((s) => s != meshDeviceCidr)];
+}
+
+class _Prefix6 {
+  const _Prefix6(this.network, this.length);
+  final BigInt network;
+  final int length;
+
+  static _Prefix6? parse(String raw) {
+    if (!raw.contains(':') || raw.contains('%')) return null;
+    final parts = raw.split('/');
+    final ip = InternetAddress.tryParse(parts.first);
+    final length = parts.length == 1 ? 128 : int.tryParse(parts.last);
+    if (parts.length > 2 || ip?.type != InternetAddressType.IPv6 || length == null || length < 0 || length > 128) return null;
+    final value = ip!.rawAddress.fold(BigInt.zero, (BigInt n, b) => (n << 8) | BigInt.from(b));
+    return _Prefix6((value >> (128 - length)) << (128 - length), length);
+  }
+
+  bool covers(_Prefix6 other) => length <= other.length && (other.network ^ network) >> (128 - length) == BigInt.zero;
+
+  Iterable<_Prefix6> without(_Prefix6 hole) sync* {
+    if (hole.covers(this)) return;
+    if (!covers(hole)) { yield this; return; }
+    final bit = BigInt.one << (127 - length);
+    yield* _Prefix6(network, length + 1).without(hole);
+    yield* _Prefix6(network | bit, length + 1).without(hole);
+  }
+
+  @override
+  String toString() {
+    final bytes = Uint8List.fromList(List.generate(16, (i) => ((network >> (120 - i * 8)) & BigInt.from(255)).toInt()));
+    return '${InternetAddress.fromRawAddress(bytes).address}/$length';
+  }
+}
+
+/// 配置 `tun.route-exclude-address` 里能用的网段（规范化、去重）。写错的跳过——内核遇到解不了的网段会让整个 TUN 起不来；
+/// `0.0.0.0/0` 与 `::/0` 等于整个不代理，也跳过。
+List<String> profileRouteExcludes(Object? tun) {
+  final raw = tun is Map ? tun['route-exclude-address'] : null;
+  final out = <String>{};
+  for (final e in raw is List ? raw : [?raw]) {
+    final v4 = Ipv4Cidr.parse(e.toString());
+    final v6 = v4 == null ? _Prefix6.parse(e.toString()) : null;
+    if (v4 != null && v4.prefix > 0) out.add(v4.toString());
+    if (v6 != null && v6.length > 0) out.add(v6.toString());
+  }
+  return out.toList();
+}
+
+/// 从要进隧道的网段 [routes] 里减掉 [excludes]；[routes] 为空 = 全部进隧道。安卓的 VPN 只认「要进隧道的网段」，没有排除。
+List<String> subtractRoutes(List<String> routes, List<String> excludes) {
+  if (excludes.isEmpty) return routes;
+  final holes = excludes.map(Ipv4Cidr.parse).nonNulls;
+  final holes6 = excludes.map(_Prefix6.parse).nonNulls;
+  final out = <String>[];
+  for (final route in routes.isEmpty ? const ['0.0.0.0/0', '::/0'] : routes) {
+    final v4 = Ipv4Cidr.parse(route);
+    final v6 = v4 == null ? _Prefix6.parse(route) : null;
+    if (v4 != null) {
+      var parts = [v4];
+      for (final h in holes) { parts = [for (final p in parts) ...subtractCidr(p, h)]; }
+      out.addAll(parts.map((p) => p.toString()));
+    } else if (v6 != null) {
+      var parts = [v6];
+      for (final h in holes6) { parts = [for (final p in parts) ...p.without(h)]; }
+      out.addAll(parts.map((p) => p.toString()));
+    } else {
+      out.add(route);
+    }
+  }
+  return out;
 }
 
 /// 按喵窝的网段调整 TUN 路由，让它们进隧道：

@@ -9,9 +9,11 @@ import 'package:bett_box/common/theme.dart';
 import 'package:bett_box/enum/enum.dart';
 import 'package:bett_box/l10n/l10n.dart';
 import 'package:bett_box/meowx/config/meow_patch.dart';
+import 'package:bett_box/meowx/config/mesh_config.dart' show profileRouteExcludes;
 import 'package:bett_box/meowx/panel/node_match.dart';
 import 'package:bett_box/meowx/state/custom_rules.dart';
 import 'package:bett_box/meowx/state/mesh.dart';
+import 'package:bett_box/meowx/state/tun_routes.dart';
 import 'package:bett_box/plugins/app.dart';
 import 'package:bett_box/plugins/service.dart';
 import 'package:bett_box/providers/providers.dart';
@@ -690,6 +692,10 @@ class GlobalState {
     if (rawConfig['tun'] == null) {
       rawConfig['tun'] = <String, dynamic>{};
     }
+    // MeowX：配置里写的排除网段并进 App 的清单，不再被盖掉
+    final routeExcludes = profileRouteExcludes(rawConfig['tun']);
+    if (profileId == config.currentProfile?.id) captureRouteExcludes(routeExcludes);
+    final routedTun = withRouteExcludes(realPatchConfig.tun, routeExcludes);
     rawConfig['tun']['enable'] = realPatchConfig.tun.enable;
     rawConfig['tun']['device'] = realPatchConfig.tun.device;
     final dnsHijack = realPatchConfig.tun.dnsHijack;
@@ -697,9 +703,8 @@ class GlobalState {
         ? const ['any:53']
         : dnsHijack;
     rawConfig['tun']['stack'] = realPatchConfig.tun.stack.name;
-    rawConfig['tun']['route-address'] = realPatchConfig.tun.routeAddress;
-    rawConfig['tun']['route-exclude-address'] =
-        realPatchConfig.tun.routeExcludeAddress;
+    rawConfig['tun']['route-address'] = routedTun.routeAddress;
+    rawConfig['tun']['route-exclude-address'] = routedTun.routeExcludeAddress;
     rawConfig['tun']['auto-route'] = !system.isAndroid;
     rawConfig['tun']['auto-detect-interface'] = !system.isAndroid;
     rawConfig['tun']['auto-redirect'] = system.isLinux;

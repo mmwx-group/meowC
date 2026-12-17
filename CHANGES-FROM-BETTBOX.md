@@ -418,3 +418,8 @@
 - `lib/common/iterable.dart`：删掉没人用了的 `batch`。`ProxiesStyle.concurrencyLimit` 没有界面入口，现在也没有代码读它，字段留着（改它要动存档格式）。
 - 模拟器实测（300 个本机假 SOCKS5 节点，误判 = 正常节点被记成超时，全部来自外层 6 秒）：每个 1.5–2 秒，误判 103 → 0，整轮都是 11.9 秒；每个 3–4 秒，误判 250 → 0，整轮 12.0 → 23.3 秒；前 60 个是死节点，误判约 70 → 0，整轮 6.9 → 10.1 秒；每 10 个一个死节点，整轮 11.3 → 7.5 秒；300 个全是死节点，整轮 12.0 → 30.5 秒。
 - 测试：`test/common/delay_test_coordinator_test.dart` 加名额的用例。
+
+## 2026-12-17 · 配置里的 `tun.route-exclude-address` 不再被 App 的清单盖掉
+- `lib/state.dart`（`patchRawConfig`）与 `lib/providers/state.dart`（`updateParams`）：配置里写的排除网段与「绕过私有网络」那份合并；写错的网段、`0.0.0.0/0`、`::/0` 跳过。
+- 安卓的 VPN 只认「要进隧道的网段」，没有排除：从那份里减掉（`subtractRoutes`）。
+- 其余在 `lib/meowx/`：`config/mesh_config.dart` 的 `profileRouteExcludes`，`state/tun_routes.dart`。测试 `test/meowx/state/tun_routes_test.dart`。
