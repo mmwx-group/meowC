@@ -412,3 +412,9 @@
 - `lib/models/meow.dart`：`Po0CustomServer`、`Po0PanelOverride` 加 `version`（`Po0Version`）与 `serviceId`（JSON 键 `service_id`），都可以没有；没有的不写，老数据读写不变。
 - 其余在 `lib/meowx/`：地址拼法 / 版本识别 / 粘整条链接 / v2 判定在 `panel/po0.dart`；`state/po0_reporter.dart` 收到内核的 `po0_changed`（`meowPanelEvent`）或订阅变更时重拉列表（30 秒内合并），日志文字改用 `Po0Result` 的结论；`pages/settings/po0_servers_page.dart` 加「接口版本」，自己添加的条目点一行改成整条可改（以前只能改备注）。
 - `po0_changed` 要内核 meowx-core 带 `po0_v2` 能力的版本才有（子模块指针发版时升）；旧内核下靠每 10 分钟那轮重拉。
+
+## 2026-12-16 · 批量测速在发请求之前排队：节点慢或死节点多时，正常节点不再被误判超时
+- `lib/common/delay_test.dart`：`delayTest`（节点页「全部测速」、代理组测速钮、托盘菜单）不再按 `concurrencyLimit`（缺省 250）一批批发，改为共用 `DelayTestGate` 的 50 个名额，空出一个补一个；单独点一个节点不排队。原因：核心的测速并发就是 50（`core/common.go` 的 `mBatch`），多发的只在核心里排队，而 `asyncTestDelay` 的 6 秒从发出就算，排得久的还没开始测就被记成超时。名额要与 `mBatch` 保持一致。
+- `lib/common/iterable.dart`：删掉没人用了的 `batch`。`ProxiesStyle.concurrencyLimit` 没有界面入口，现在也没有代码读它，字段留着（改它要动存档格式）。
+- 模拟器实测（300 个本机假 SOCKS5 节点，误判 = 正常节点被记成超时，全部来自外层 6 秒）：每个 1.5–2 秒，误判 103 → 0，整轮都是 11.9 秒；每个 3–4 秒，误判 250 → 0，整轮 12.0 → 23.3 秒；前 60 个是死节点，误判约 70 → 0，整轮 6.9 → 10.1 秒；每 10 个一个死节点，整轮 11.3 → 7.5 秒；300 个全是死节点，整轮 12.0 → 30.5 秒。
+- 测试：`test/common/delay_test_coordinator_test.dart` 加名额的用例。
