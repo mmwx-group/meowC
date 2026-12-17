@@ -24,6 +24,7 @@ import '../state/dial_failures.dart';
 import '../state/entry_pick.dart';
 import '../state/ggy_reporter.dart';
 import '../state/home_widget.dart';
+import '../state/launch_latency.dart';
 import '../state/mesh.dart';
 import '../state/mesh_path_reporter.dart';
 import '../state/meow_settings.dart';
@@ -187,7 +188,9 @@ class _MeowRootState extends ConsumerState<MeowRoot> {
     _profileSub = ref.listenManual(currentProfileIdProvider, (prev, next) => _syncDirectMode(next));
     // 等 Bettbox 把偏好加载完（isInit）再补内置直连档，否则会被随后加载的配置覆盖
     _initSub = ref.listenManual(initProvider, (prev, next) {
-      if (next) unawaited(_ensureDirect());
+      if (!next) return;
+      unawaited(_ensureDirect());
+      unawaited(ref.read(launchLatencyProvider).run());
     }, fireImmediately: true);
     _pageSub = ref.listenManual(currentPageLabelProvider, (prev, next) {
       if (prev == next) return;
