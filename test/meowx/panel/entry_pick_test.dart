@@ -184,6 +184,7 @@ void main() {
       expect(ev.body(when: DateTime(2026, 1, 1, 9, 5)), '主控 09:05 判定它不通。这台设备已回到跟随主控，现在走主控的入口。它恢复后不会自动再固定回去。');
       expect(EntryPinReleased.fromCoreEvent({'kind': 'entry', 'chainId': 7, 'ip': 'x'}), isNull);
       expect(EntryPinReleased.fromCoreEvent({'kind': 'entry_pin_released', 'ip': 'x'}), isNull);
+      expect(EntryPinReleased.fromCoreEvent({'kind': 'po0_changed', 'base': 'https://panel.example.com'}), isNull);
       expect(EntryPinReleased.fromCoreEvent('x'), isNull);
     });
   });

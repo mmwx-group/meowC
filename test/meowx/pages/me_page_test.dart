@@ -798,11 +798,14 @@ void main() {
     // 点自己添加的那一行改备注（清空 = 回到地址当标题）
     await tester.tap(find.text('洛杉矶 po0'));
     await tester.pumpAndSettle();
-    expect(find.text('编辑备注'), findsOneWidget);
-    await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), '   ');
+    expect(find.text('修改 po0 服务器'), findsOneWidget);
+    await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)).last, '   ');
     await tester.tap(find.widgetWithText(FilledButton, '保存'));
     await tester.pumpAndSettle();
-    expect(_container(tester, Po0ServersPage).read(meowSettingProvider).po0Custom.single.note, '');
+    expect(
+      _container(tester, Po0ServersPage).read(meowSettingProvider).po0Custom.single,
+      const Po0CustomServer(address: '198.51.100.7:8443', token: 'pgnfw_FAKEcustom002222'),
+    );
     expect(find.text('198.51.100.7:8443'), findsOneWidget);
     expect(find.text('pgnfw_••••2222'), findsOneWidget);
   });
@@ -886,6 +889,161 @@ void main() {
     expect(find.text('已修改'), findsNothing);
     expect(find.text('已关闭'), findsNothing);
     expect(find.text('203.0.113.9 · pgnfw_••••1111@2'), findsOneWidget);
+  });
+
+  testWidgets('po0 服务器页：主控登记的一台在本机切到 v2，另一种的值留着；缺 serviceId / 缺地址的写出来；恢复主控配置', (tester) async {
+    // 只用假 token
+    const v1Url = 'https://203.0.113.9/api/firewall/pgnfw_FAKEpanel0001111/add';
+    const a = Po0Server(
+      serverId: 1,
+      name: '华东',
+      ip: '203.0.113.9',
+      token: 'pgnfw_FAKEpanel0001111',
+      url: v1Url,
+      panelHost: 'panel.example.com',
+    );
+    // 主控选了 v2 却没有 serviceId 时不该下发，这里只验界面写得出来
+    const b = Po0Server(
+      serverId: 2,
+      name: '华南',
+      ip: '203.0.113.10',
+      token: 'pgnfw_FAKEpanel0002222',
+      url: v1Url,
+      panelHost: 'panel.example.com',
+      version: Po0Version.v2,
+    );
+    await _pump(
+      tester,
+      const Po0ServersPage(),
+      size: const Size(360, 1400),
+      overrides: [
+        ..._overrides(meow: const MeowSettings(po0Enabled: true)),
+        po0PanelServersProvider.overrideWith((ref) => const [a, b]),
+      ],
+    );
+    Map<String, Po0PanelOverride> saved() => _container(tester, Po0ServersPage).read(meowSettingProvider).po0PanelOverrides;
+    expect(find.text('缺 serviceId，不上报'), findsOneWidget);
+    expect(find.byTooltip('查看槽位'), findsOneWidget);
+
+    await tester.tap(find.text('华东'));
+    await tester.pumpAndSettle();
+    expect(find.text('接口版本（主控：v1）'), findsOneWidget);
+    expect(find.textContaining('v2 经 Cloudflare 加白'), findsNothing);
+    await tester.enterText(find.byKey(const ValueKey('po0-address')), '198.51.100.9');
+    await tester.tap(find.text('v2'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('v2 经 Cloudflare 加白'), findsOneWidget);
+    expect(find.byKey(const ValueKey('po0-address')), findsNothing);
+    expect(find.text('主控：没有'), findsOneWidget);
+
+    // serviceId 必填
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    await tester.pump();
+    expect(find.text(po0ServiceIdEmptyMessage), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('po0-service-id')), '4321');
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    await tester.pumpAndSettle();
+    expect(saved(), {
+      'panel.example.com#1': const Po0PanelOverride(address: '198.51.100.9', version: Po0Version.v2, serviceId: 4321),
+    });
+    expect(find.text('v2 · serviceId 4321 · pgnfw_••••1111'), findsOneWidget);
+    expect(find.text('已修改'), findsOneWidget);
+
+    // 再打开切回 v1：改过的地址还在
+    await tester.tap(find.text('华东'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('v1'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(find.byKey(const ValueKey('po0-address'))).controller!.text, '198.51.100.9');
+    await tester.tap(find.text('恢复主控配置'));
+    await tester.pumpAndSettle();
+    expect(saved(), isEmpty);
+    expect(find.text('203.0.113.9 · pgnfw_••••1111'), findsOneWidget);
+  });
+
+  for (final size in const [Size(320, 700), Size(412, 892), Size(1280, 800)]) {
+    testWidgets('po0 编辑框：${size.width.toInt()} 宽下主控的与自己添加的都放得下，切到 v2 也不抛例外', (tester) async {
+      await _pump(
+        tester,
+        const Po0ServersPage(),
+        size: size,
+        overrides: [
+          ..._overrides(meow: const MeowSettings(po0Enabled: true, po0Custom: [Po0CustomServer(address: '1.2.3.4', token: 'pgnfw_FAKEcustom002222')])),
+          po0PanelServersProvider.overrideWith(
+            (ref) => const [
+              Po0Server(serverId: 1, name: '华东', ip: '203.0.113.9', token: 'pgnfw_FAKEpanel0001111', url: 'https://203.0.113.9/api/firewall/pgnfw_FAKEpanel0001111/add'),
+            ],
+          ),
+        ],
+      );
+      for (final row in ['华东', '1.2.3.4']) {
+        await tester.tap(find.text(row));
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+        await tester.tap(find.text('v2'));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('po0-service-id')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.widgetWithText(TextButton, '取消'));
+        await tester.pumpAndSettle();
+      }
+    });
+  }
+
+  testWidgets('自定义 po0 服务器：粘整条 v2 链接自动填好并切到 v2；链接有问题就地提示；保存后可切回 v1；去重按上报地址', (tester) async {
+    // 只用假 token
+    const link = 'https://console.po0.io/modules/servers/penguin/api/firewall.php?slot=2&token=pgnfw_FAKElink00003333&serviceId=4321&action=add';
+    await _pump(
+      tester,
+      const Po0ServersPage(),
+      size: const Size(360, 1400),
+      overrides: _overrides(meow: const MeowSettings(po0Enabled: true)),
+    );
+    List<Po0CustomServer> saved() => _container(tester, Po0ServersPage).read(meowSettingProvider).po0Custom;
+    String text(String key) => tester.widget<TextField>(find.byKey(ValueKey(key))).controller!.text;
+
+    await tester.tap(find.byTooltip('添加'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('po0-address')), link.replaceAll('serviceId=4321&', ''));
+    await tester.pump();
+    expect(find.text(po0LinkServiceIdMessage), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('po0-address')), '');
+    await tester.enterText(find.byKey(const ValueKey('po0-address')), link);
+    await tester.pumpAndSettle();
+    expect(text('po0-service-id'), '4321');
+    expect(text('po0-token'), 'pgnfw_FAKElink00003333@2');
+    await tester.tap(find.widgetWithText(FilledButton, '添加'));
+    await tester.pumpAndSettle();
+    expect(saved(), [
+      const Po0CustomServer(token: 'pgnfw_FAKElink00003333@2', version: Po0Version.v2, serviceId: 4321),
+    ]);
+    expect(find.text('v2 · serviceId 4321'), findsOneWidget);
+    expect(find.text('pgnfw_••••3333@2'), findsOneWidget);
+    expect(find.textContaining('FAKElink'), findsNothing);
+
+    // 同一条再加一次：提示重复；同 token 不同 serviceId 可以
+    await tester.tap(find.byTooltip('添加'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('po0-token')), link);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '添加'));
+    await tester.pump();
+    expect(find.text('这个 serviceId 与 token 已经添加过'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('po0-service-id')), '5');
+    await tester.tap(find.widgetWithText(FilledButton, '添加'));
+    await tester.pumpAndSettle();
+    expect(saved().length, 2);
+
+    // 改第一条：切到 v1 填地址，serviceId 留着
+    await tester.tap(find.text('v2 · serviceId 4321'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('v1'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('po0-address')), '1.2.3.4');
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    await tester.pumpAndSettle();
+    expect(saved().first, const Po0CustomServer(address: '1.2.3.4', token: 'pgnfw_FAKElink00003333@2', serviceId: 4321));
+    expect(find.text('1.2.3.4'), findsOneWidget);
   });
 
   testWidgets('GGY 加白：开关在 po0 后面、说明收在 ⓘ 里；token 页只出现脱敏写法与上次结果；添加时解析整条链接、校验、去重；点 × 删除', (tester) async {

@@ -271,16 +271,22 @@ abstract class MeowAccount with _$MeowAccount {
       _$MeowAccountFromJson(json);
 }
 
+/// po0 加白接口的版本（规格：MeowX 仓库 `Design/po0-v2-clients.md`）：v1 = 上报地址 + token，v2 = serviceId + token。
+enum Po0Version { v1, v2 }
+
 /// 用户在客户端里自己添加的 po0 服务器（本机偏好，退出登录不清）。
 /// [address] 是规范化后的 `host[:port]`（见 `normalizePo0Address`），[token] 是 trim 后的原文（可带 `@槽位`）。
 /// token 在界面 / 日志里一律用 `maskPo0Token` 的脱敏写法。
 /// [note] 是用户写的备注（去掉首尾空白、最多 40 个字符，空串 = 没有备注），只存本机、不进上报；有备注时列表标题用它。
+/// [version] 没有（老数据）= v1；v2 用 [serviceId]（正整数）、不用 [address]。当前版本用不到的那一个也留着，切回来不用重填。
 @freezed
 abstract class Po0CustomServer with _$Po0CustomServer {
   const factory Po0CustomServer({
     @Default('') String address,
     @Default('') String token,
     @Default('') String note,
+    @JsonKey(includeIfNull: false, unknownEnumValue: JsonKey.nullForUndefinedEnumValue) Po0Version? version,
+    @JsonKey(name: 'service_id', includeIfNull: false) int? serviceId,
   }) = _Po0CustomServer;
 
   factory Po0CustomServer.fromJson(Map<String, Object?> json) =>
@@ -290,7 +296,7 @@ abstract class Po0CustomServer with _$Po0CustomServer {
 /// 主控下发的一台 po0 服务器在本机的修改（各端统一规格：MeowX 仓库 `Design/po0-panel-override.md`）。本机偏好，退出登录不清，
 /// 不回写主控。字段都可以没有（null = 跟随主控）：[address] 是规范化后的 `host[:port]`（见 `normalizePo0Address`）；
 /// [token] 是 `pgnfw_…`、**不带** `@槽位`；[slot] 0–99 = 用这个槽位、-1 = 不带槽位（主控给了而用户要去掉）；
-/// [enabled] 为 false = 这一台不报、不加直连规则。落盘时没有的字段不写。
+/// [enabled] 为 false = 这一台不报、不加直连规则；[version] / [serviceId] 是接口版本与 v2 的 serviceId。落盘时没有的字段不写。
 @freezed
 abstract class Po0PanelOverride with _$Po0PanelOverride {
   const factory Po0PanelOverride({
@@ -298,6 +304,8 @@ abstract class Po0PanelOverride with _$Po0PanelOverride {
     @JsonKey(includeIfNull: false) String? token,
     @JsonKey(includeIfNull: false) int? slot,
     @JsonKey(includeIfNull: false) bool? enabled,
+    @JsonKey(includeIfNull: false, unknownEnumValue: JsonKey.nullForUndefinedEnumValue) Po0Version? version,
+    @JsonKey(name: 'service_id', includeIfNull: false) int? serviceId,
   }) = _Po0PanelOverride;
 
   factory Po0PanelOverride.fromJson(Map<String, Object?> json) =>

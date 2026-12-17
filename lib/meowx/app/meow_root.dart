@@ -102,7 +102,7 @@ class _MeowRootState extends ConsumerState<MeowRoot> {
             (s) => (
               s.account.token,
               s.po0Enabled,
-              s.po0Custom.map((c) => '${c.address} ${c.token}').join('\n'),
+              s.po0Custom.map((c) => po0CustomTarget(c)?.url ?? '').join('\n'),
               s.po0PanelOverrides.entries.map((e) => '${e.key} ${e.value}').join('\n'),
             ),
           ),

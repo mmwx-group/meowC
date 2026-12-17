@@ -123,6 +123,7 @@ void main() {
       );
       expect(PanelNotice.fromCoreEvent({'kind': 'text', 'type': 'maintenance', 'body': '没有标题'}), isNull);
       expect(PanelNotice.fromCoreEvent({'kind': 'other', 'title': 'x'}), isNull);
+      expect(PanelNotice.fromCoreEvent({'kind': 'po0_changed', 'base': 'https://panel.example.com'}), isNull);
       expect(PanelNotice.fromCoreEvent(null), isNull);
       expect(PanelNotice.fromCoreEvent('entry'), isNull);
     });

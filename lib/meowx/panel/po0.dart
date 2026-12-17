@@ -16,6 +16,9 @@ class Po0Server {
     this.slot,
     this.address = '',
     this.panelHost = '',
+    this.version = Po0Version.v1,
+    this.serviceId,
+    this.urlV2 = '',
   });
 
   final int serverId;
@@ -28,8 +31,18 @@ class Po0Server {
   /// 固定槽位，主控没设时为 null。
   final int? slot;
 
-  /// 主控已拼好的完整上报地址（IPv6 已加方括号、有槽位时带 `?slot=N`），直接 POST。
+  /// 主控原始条目里是 v1 的完整上报地址（IPv6 已加方括号、有槽位时带 `?slot=N`；没有 v1 地址时为空串）；
+  /// 套上覆盖之后（[po0ApplyOverride] / [po0CustomTarget]）是有效版本的上报地址，空串 = 缺东西、不报（见 [po0MissingText]）。
   final String url;
+
+  /// 接口版本：主控选的；套上覆盖之后是有效的
+  final Po0Version version;
+
+  /// v2 的 serviceId（正整数），没填时为 null
+  final int? serviceId;
+
+  /// 主控拼好的 v2 上报地址，没有时为空串
+  final String urlV2;
 
   /// 管理员配的「加白地址」（规范形式），没配时为空串（此时 [url] 按服务器 IP 拼）
   final String address;
@@ -37,8 +50,23 @@ class Po0Server {
   /// 拉这份列表的主控的主机名（小写），本机覆盖的键用它（见 [overrideKey]）；自己添加的条目为空串
   final String panelHost;
 
-  /// 本机覆盖的键：`<主控主机名>#<server_id>`，server_id 缺失或为 0 时 `<主控主机名>#url:<url>`
-  String get overrideKey => po0PanelKey(panelHost, serverId, url);
+  /// 本机覆盖的键：`<主控主机名>#<server_id>`，server_id 缺失或为 0 时 `<主控主机名>#url:<url>`（url 也空就用 v2 的）
+  String get overrideKey => po0PanelKey(panelHost, serverId, url.isEmpty ? urlV2 : url);
+
+  Po0Server _effective({required Po0Version version, required String url, String? token, int? slot, int? serviceId}) =>
+      Po0Server(
+        serverId: serverId,
+        name: name,
+        ip: ip,
+        token: token ?? this.token,
+        slot: slot,
+        url: url,
+        address: address,
+        panelHost: panelHost,
+        version: version,
+        serviceId: serviceId,
+        urlV2: urlV2,
+      );
 
   /// 解析 `GET /user/po0-servers` 的应答：`{"success":true,"servers":[...]}`；没有服务器 / 形状不对 → 空列表。
   /// [panelHost] 是拉列表用的主控主机名，记进每一条（本机覆盖按它认）。
@@ -47,8 +75,9 @@ class Po0Server {
     final out = <Po0Server>[];
     for (final s in json['servers'] as List) {
       if (s is! Map) continue;
-      final url = s['url']?.toString() ?? '';
-      if (url.isEmpty) continue;
+      final url = s['url']?.toString() ?? '', urlV2 = s['url_v2']?.toString() ?? '';
+      if (url.isEmpty && urlV2.isEmpty) continue;
+      final serviceId = _int(s['service_id']);
       out.add(
         Po0Server(
           serverId: _int(s['server_id']) ?? 0,
@@ -59,6 +88,9 @@ class Po0Server {
           url: url,
           address: s['address']?.toString() ?? '',
           panelHost: panelHost.toLowerCase(),
+          version: s['version'] == 'v2' ? Po0Version.v2 : Po0Version.v1,
+          serviceId: serviceId == null || serviceId < 1 ? null : serviceId,
+          urlV2: urlV2,
         ),
       );
     }
@@ -197,6 +229,28 @@ String po0ReportUrl(String address, String token) {
   return 'https://$address/api/firewall/$key/add$slot';
 }
 
+/// v2 的上报地址（主控没给 `url_v2` 时）
+const po0V2Endpoint = 'https://console.po0.io/modules/servers/penguin/api/firewall.php';
+
+/// v2 上报地址：`<endpoint>?action=add&serviceId=<n>&token=<token 去掉 @槽位>[&slot=N]`。参数顺序各端与主控一致
+/// （按整条地址去重，拼法要逐字节相同）。[token] 须已校验，可带 `@槽位`。
+String po0V2ReportUrl(int serviceId, String token, {String endpoint = po0V2Endpoint}) {
+  final t = token.trim();
+  final at = t.indexOf('@');
+  final key = at < 0 ? t : t.substring(0, at);
+  final slot = at < 0 ? '' : '&slot=${t.substring(at + 1)}';
+  return '$endpoint?action=add&serviceId=$serviceId&token=$key$slot';
+}
+
+/// 按形状认上报地址的版本（发请求的核心按同一口径分 GET / POST）：路径以 `/firewall.php` 结尾、查询串里有
+/// serviceId 与 token = v2，其余 = v1。
+bool po0IsV2Url(String url) {
+  final uri = Uri.tryParse(url);
+  if (uri == null || !uri.path.endsWith('/firewall.php')) return false;
+  final q = uri.queryParameters;
+  return q.containsKey('serviceId') && q.containsKey('token');
+}
+
 /// token 的脱敏写法：`pgnfw_` + `••••` + 密钥部分（`pgnfw_` 之后、`@` 之前）的最后 4 个字符，有槽位再加 `@N`；
 /// 密钥部分少于 8 个字符时只留 `pgnfw_••••`（加槽位）。不是 `pgnfw_` 开头的一律 `••••`。
 /// 例：`pgnfw_abcd1234wxyz@2` → `pgnfw_••••wxyz@2`。
@@ -210,29 +264,34 @@ String maskPo0Token(String token) {
   return '$prefix••••${key.length < 8 ? '' : key.substring(key.length - 4)}$slot';
 }
 
-final _urlTokenSegment = RegExp(r'/api/firewall/([^/?#"\s]+)');
+final _urlTokenSegment = RegExp(r'(/api/firewall/|[?&]token=)([^/?#&"\s]+)');
 final _bareToken = RegExp(r'pgnfw_[A-Za-z0-9_-]+(@[0-9]{1,2})?');
 
 /// 把一段文字（上报地址、核心回的错误——Go 的 url.Error 会把整个 url 带上）里的 po0 token 换成脱敏写法：
-/// 先换上报地址里 `/api/firewall/<token>` 那一段，再换散落的 `pgnfw_…`。写日志 / 界面前都过一遍。
+/// 先换上报地址里 `/api/firewall/<token>`（v1）/ `token=<token>`（v2）那一段，再换散落的 `pgnfw_…`。写日志 / 界面前都过一遍。
 String redactPo0(String text) => text
-    .replaceAllMapped(_urlTokenSegment, (m) => '/api/firewall/${maskPo0Token(m[1]!)}')
+    .replaceAllMapped(_urlTokenSegment, (m) => '${m[1]}${maskPo0Token(m[2]!)}')
     .replaceAllMapped(_bareToken, (m) => maskPo0Token(m[0]!));
 
-/// 自定义条目 → 上报目标；地址或 token 不合法的跳过（存进来时已校验，这里兜底）。
-/// 名字（只用于日志）= 地址 + 脱敏 token。
+/// 自定义条目 → 上报目标；地址（v2 是 serviceId）或 token 不合法的跳过（存进来时已校验，这里兜底）。
+/// 名字（只用于日志）= 地址 + 脱敏 token；v2 的主机全都一样，写备注，没有备注写 serviceId + 脱敏 token。
 Po0Server? po0CustomTarget(Po0CustomServer c) {
-  final address = normalizePo0Address(c.address);
+  final v2 = c.version == Po0Version.v2;
+  final address = v2 ? null : normalizePo0Address(c.address);
+  final serviceId = c.serviceId;
   final token = c.token.trim();
-  if (address == null || validatePo0Token(token) != null) return null;
+  if ((v2 ? serviceId == null || serviceId < 1 : address == null) || validatePo0Token(token) != null) return null;
   final at = token.indexOf('@');
+  final note = c.note.trim();
   return Po0Server(
     serverId: 0,
-    name: '$address（${maskPo0Token(token)}）',
+    name: v2 && note.isNotEmpty ? note : '${v2 ? 'serviceId $serviceId' : address}（${maskPo0Token(token)}）',
     ip: '',
     token: token,
     slot: at < 0 ? null : int.tryParse(token.substring(at + 1)),
-    url: po0ReportUrl(address, token),
+    url: v2 ? po0V2ReportUrl(serviceId!, token) : po0ReportUrl(address!, token),
+    version: v2 ? Po0Version.v2 : Po0Version.v1,
+    serviceId: serviceId,
   );
 }
 
@@ -256,6 +315,8 @@ List<Po0Server> mergePo0Servers(
 
 const po0PanelTokenInvalidMessage = 'token 格式不合法：应为 pgnfw_ 开头，后面 4–200 个字母、数字、_ 或 -';
 const po0PanelTokenSlotMessage = 'token 不要带 @槽位，槽位填在下面一栏';
+const po0ServiceIdEmptyMessage = '请填写 serviceId';
+const po0ServiceIdInvalidMessage = 'serviceId 是正整数';
 const po0SlotInvalidMessage = '槽位是 0–99 的整数，留空 = 不带槽位';
 
 /// 本机覆盖的键（规格 §2）：`<主控主机名>#<server_id>`；server_id 缺失或为 0 时退回 `<主控主机名>#url:<url>`。
@@ -273,48 +334,82 @@ String? po0UrlAddress(String url) {
   return normalizePo0Address(uri.hasPort ? '$host:${uri.port}' : host);
 }
 
-/// 覆盖改了地址 / token / 槽位中的任何一样（列表里标「已修改」）
-bool po0OverrideModifies(Po0PanelOverride? o) => o != null && (o.address != null || o.token != null || o.slot != null);
+/// 覆盖改了地址 / token / 槽位 / 版本 / serviceId 中的任何一样（列表里标「已修改」；当前版本用不到的那个也算，才看得到「恢复」）
+bool po0OverrideModifies(Po0PanelOverride? o) =>
+    o != null && (o.address != null || o.token != null || o.slot != null || o.version != null || o.serviceId != null);
 
-/// 套上覆盖后的这一台（不看开关）：没改地址 / token / 槽位时原样返回主控那条（上报地址不重拼，免得拼法细节和主控不一致）；
-/// 改了就按自定义 po0 同一拼法重拼：地址 = 覆盖 ?? 主控 url 里的主机[:端口]，token = 覆盖 ?? 主控 token，
-/// 槽位 = 覆盖（-1 → 不带）?? 主控槽位。地址或 token 取不出时原样返回。
+/// 套上覆盖后的这一台（不看开关），[Po0Server.url] 换成有效版本的上报地址；缺东西拼不出来时为空串，不换另一个版本。
+/// - v1：没改地址 / token / 槽位时原样用主控的 url（不重拼，免得拼法细节和主控不一致）；改了就按自定义 po0 同一拼法重拼：
+///   地址 = 覆盖 ?? 主控 url 里的主机[:端口]，token = 覆盖 ?? 主控 token，槽位 = 覆盖（-1 → 不带）?? 主控槽位。
+///   地址或 token 取不出时原样返回。
+/// - v2：没改 token / 槽位 / serviceId 时原样用主控的 `url_v2`；改了就保留它 `?` 之前的部分重拼查询串，主控没给时用内置地址。
 Po0Server po0ApplyOverride(Po0Server s, Po0PanelOverride? o) {
-  if (o == null || !po0OverrideModifies(o)) return s;
-  final address = o.address ?? po0UrlAddress(s.url);
-  final token = o.token ?? s.token;
-  if (address == null || token.isEmpty) return s;
-  final pick = o.slot;
+  final version = o?.version ?? s.version;
+  final serviceId = o?.serviceId ?? s.serviceId;
+  final token = o?.token ?? s.token;
+  final pick = o?.slot;
   final slot = pick == null ? s.slot : (pick < 0 ? null : pick);
-  return Po0Server(
-    serverId: s.serverId,
-    name: s.name,
-    ip: s.ip,
+  final tokenSlot = slot == null ? token : '$token@$slot';
+  if (version == Po0Version.v2) {
+    final given = po0IsV2Url(s.urlV2);
+    final String url;
+    if (given && o?.token == null && o?.slot == null && o?.serviceId == null) {
+      url = s.urlV2;
+    } else if (serviceId == null || serviceId < 1 || token.isEmpty) {
+      url = '';
+    } else {
+      url = po0V2ReportUrl(serviceId, tokenSlot, endpoint: given ? s.urlV2.split('?').first : po0V2Endpoint);
+    }
+    return s._effective(version: version, url: url, token: token, slot: slot, serviceId: serviceId);
+  }
+  final address = o?.address ?? po0UrlAddress(s.url);
+  if ((o?.address == null && o?.token == null && o?.slot == null) || address == null || token.isEmpty) {
+    // 主控选的就是 v1：原样返回主控那条
+    return version == s.version ? s : s._effective(version: version, url: s.url, slot: s.slot, serviceId: serviceId);
+  }
+  return s._effective(
+    version: version,
+    url: po0ReportUrl(address, tokenSlot),
     token: token,
     slot: slot,
-    url: po0ReportUrl(address, slot == null ? token : '$token@$slot'),
-    address: s.address,
-    panelHost: s.panelHost,
+    serviceId: serviceId,
   );
 }
 
-/// 真正拿去上报、加直连规则的这一台：覆盖里 `enabled == false` 的 → null（不报、不加直连规则，列表里照常显示）。
-Po0Server? po0PanelTarget(Po0Server s, Po0PanelOverride? o) => o?.enabled == false ? null : po0ApplyOverride(s, o);
+/// 有效版本缺的那一样（列表里写出来，这一台不报）；不缺返回 null。[s] 是 [po0ApplyOverride] 的结果。
+String? po0MissingText(Po0Server s) {
+  if (s.url.isNotEmpty) return null;
+  if (s.version == Po0Version.v1) return '缺上报地址';
+  return s.serviceId == null ? '缺 serviceId' : '缺 token';
+}
+
+/// 真正拿去上报、加直连规则的这一台：覆盖里 `enabled == false` 的、缺东西拼不出上报地址的 → null
+/// （不报、不加直连规则，列表里照常显示）。
+Po0Server? po0PanelTarget(Po0Server s, Po0PanelOverride? o) {
+  if (o?.enabled == false) return null;
+  final applied = po0ApplyOverride(s, o);
+  return applied.url.isEmpty ? null : applied;
+}
 
 /// 编辑页保存（规格 §3）：与主控值相同的字段不记，全都相同 → null（删掉这条覆盖）。
 /// [address] 须已规范化、[token] 须已校验（不带 `@槽位`）；[slot] 为 null = 不带槽位：主控给了槽位时记成 -1，没给就不记。
+/// [address] / [version] / [serviceId] 为 null = 没填，不记。
 Po0PanelOverride? po0OverrideFromEdit(
   Po0Server s, {
-  required String address,
+  required String? address,
   required String token,
   required int? slot,
   required bool enabled,
+  Po0Version? version,
+  int? serviceId,
 }) {
   final o = Po0PanelOverride(
     address: address == po0UrlAddress(s.url) ? null : address,
     token: token == s.token ? null : token,
     slot: slot == s.slot ? null : (slot ?? -1),
     enabled: enabled ? null : false,
+    version: version == s.version ? null : version,
+    serviceId: serviceId == s.serviceId ? null : serviceId,
   );
   return o == const Po0PanelOverride() ? null : o;
 }
@@ -332,6 +427,71 @@ String? validatePo0PanelToken(String input) {
   final t = input.trim();
   if (t.isEmpty) return (null, null);
   return RegExp(r'^[0-9]{1,2}$').hasMatch(t) ? (int.parse(t), null) : (null, po0SlotInvalidMessage);
+}
+
+/// serviceId 输入（v2 必填）：正整数 `(n, null)`，其它 `(null, 提示)`。
+(int?, String?) parsePo0ServiceId(String input) {
+  final t = input.trim();
+  if (t.isEmpty) return (null, po0ServiceIdEmptyMessage);
+  final n = RegExp(r'^[0-9]{1,15}$').hasMatch(t) ? int.parse(t) : 0;
+  return n < 1 ? (null, po0ServiceIdInvalidMessage) : (n, null);
+}
+
+const po0V2LinkHostMessage = 'v2 链接应为 https://console.po0.io/…/firewall.php?…';
+const po0LinkServiceIdMessage = '链接里的 serviceId 缺失或不是正整数';
+const po0LinkTokenMessage = '链接里的 token 缺失或格式不合法';
+const po0LinkSlotMessage = '链接里的槽位应为 0–99 的整数';
+
+/// 从粘进来的整条上报链接里拆出来的内容：v1 有 [address]，v2 有 [serviceId]。[token] 不含 `@槽位`。
+class Po0Link {
+  const Po0Link({required this.version, required this.token, this.slot, this.address, this.serviceId});
+
+  final Po0Version version;
+  final String token;
+  final int? slot;
+  final String? address;
+  final int? serviceId;
+}
+
+/// 认整条上报链接（地址框与 token 框都收）：不是链接 `(null, null)`，是链接但有问题 `(null, 提示)`。
+/// v1：`[https://]<地址>/api/firewall/<token>/add[?slot=N]`；v2：`https://console.po0.io/…/firewall.php?…`，
+/// 参数顺序不限，多余的忽略。
+(Po0Link?, String?) parsePo0Link(String input) {
+  final t = input.trim();
+  final v2 = t.contains('/firewall.php');
+  if (!v2 && !t.contains('/api/firewall/')) return (null, null);
+  final uri = Uri.tryParse(t.contains('://') ? t : 'https://$t');
+  if (uri == null) return (null, v2 ? po0V2LinkHostMessage : po0AddressInvalidMessage);
+  final q = uri.queryParameters;
+  final String? address;
+  final String rawToken;
+  if (v2) {
+    final official = uri.scheme == 'https' && uri.host == 'console.po0.io' && uri.port == 443 && uri.userInfo.isEmpty;
+    if (!official || !uri.path.endsWith('/firewall.php')) return (null, po0V2LinkHostMessage);
+    address = null;
+    rawToken = q['token'] ?? '';
+  } else {
+    final m = RegExp(r'^/api/firewall/([^/]+)/add/?$').firstMatch(uri.path);
+    address = uri.userInfo.isEmpty ? po0UrlAddress(uri.toString()) : null;
+    if (address == null) return (null, po0AddressInvalidMessage);
+    rawToken = m?[1] ?? '';
+  }
+  final serviceId = v2 ? parsePo0ServiceId(q['serviceId'] ?? '').$1 : null;
+  if (v2 && serviceId == null) return (null, po0LinkServiceIdMessage);
+  if (validatePo0Token(rawToken) != null) return (null, po0LinkTokenMessage);
+  final at = rawToken.indexOf('@');
+  final (slot, slotErr) = parsePo0Slot(q['slot'] ?? (at < 0 ? '' : rawToken.substring(at + 1)));
+  if (slotErr != null) return (null, po0LinkSlotMessage);
+  return (
+    Po0Link(
+      version: v2 ? Po0Version.v2 : Po0Version.v1,
+      token: at < 0 ? rawToken : rawToken.substring(0, at),
+      slot: slot,
+      address: address,
+      serviceId: serviceId,
+    ),
+    null,
+  );
 }
 
 /// po0 服务器的主机列表（给直连规则用）：取上报地址的 host（Uri.host 已去掉 IPv6 方括号、转小写），解析不出才退回 `ip` 字段。
@@ -378,9 +538,6 @@ class Po0ReportResult {
   final String error;
 
   bool get ok => status == 200;
-
-  /// 403 = po0 token 无效
-  bool get tokenInvalid => status == 403;
 
   /// 解析核心 `meowPo0Report` 返回的 JSON 数组。
   static List<Po0ReportResult> parseList(String raw) {
@@ -445,7 +602,10 @@ class Po0Whitelist {
   /// 解析不出（空正文 / 不是 JSON 对象）→ null。
   static Po0Whitelist? parse(String body) {
     final decoded = _jsonObject(body);
-    if (decoded == null) return null;
+    return decoded == null ? null : Po0Whitelist._fromJson(decoded);
+  }
+
+  static Po0Whitelist _fromJson(Map<dynamic, dynamic> decoded) {
     final list = decoded['whitelist'];
     final ip = decoded['currentIp']?.toString().trim() ?? '';
     return Po0Whitelist(
@@ -516,6 +676,9 @@ enum Po0ResultKind {
   failed,
 }
 
+/// v2 回 401（或不带槽位的 403）时的说明
+const po0V2InvalidTokenMessage = 'token 或 serviceId 不对';
+
 /// 槽位冲突的说明（列表行与气泡里同一句）
 const po0SlotConflictMessage = '槽位冲突：本机 IP 已在这台 po0 的其它槽位，先到 po0 面板删除旧槽位';
 
@@ -535,7 +698,7 @@ class Po0Result {
 
   final Po0ResultKind kind;
 
-  /// 失败原因 / 冲突说明；成功时空（已脱敏）
+  /// 失败原因 / 冲突说明，v2 的 token 问题也有；成功时空（已脱敏）
   final String message;
   final DateTime date;
 
@@ -571,6 +734,7 @@ class Po0Result {
     if (raw.error.isNotEmpty) {
       return Po0Result(kind: Po0ResultKind.failed, message: po0ErrorText(raw.error), date: when, slot: slot);
     }
+    if (po0IsV2Url(raw.url)) return _judgeV2(raw, when, slot);
     if (raw.status == 403) {
       final ip = _jsonObject(raw.body)?['currentIp']?.toString().trim();
       return Po0Result(
@@ -586,6 +750,46 @@ class Po0Result {
     }
     final w = Po0Whitelist.parse(raw.body);
     if (w == null) return Po0Result(kind: Po0ResultKind.failed, message: '应答无法解析', date: when, slot: slot);
+    return _judgeWhitelist(w, when, slot);
+  }
+
+  /// v2（Cloudflare 后面，规格 Design/po0-v2-clients.md §3）：401 / 403 的正文是 JSON 才算 token 问题；HTTP 200 也可能是
+  /// `{code, message}` 的失败；名单字段可能包在 `data` 里。
+  static Po0Result _judgeV2(Po0ReportResult raw, DateTime when, int? slot) {
+    final body = _jsonObject(raw.body);
+    final data = body?['data'];
+    final fields = body != null && data is Map && !body.containsKey('whitelist') && !body.containsKey('currentIp')
+        ? data
+        : body;
+    Po0Result failed(String message) =>
+        Po0Result(kind: Po0ResultKind.failed, message: message, date: when, slot: slot);
+    Po0Result rejected(int code) {
+      final conflict = code == 403 && slot != null;
+      final ip = fields?['currentIp']?.toString().trim() ?? '';
+      return Po0Result(
+        kind: conflict ? Po0ResultKind.slotConflict : Po0ResultKind.invalidToken,
+        message: conflict ? po0SlotConflictMessage : po0V2InvalidTokenMessage,
+        date: when,
+        currentIp: ip.isEmpty ? null : ip,
+        slot: slot,
+      );
+    }
+
+    final status = raw.status;
+    final message = body?['message'] is String ? redactPo0((body!['message'] as String).trim()) : '';
+    if (status == 401 || status == 403) return body == null ? failed('HTTP $status（被 Cloudflare 拦截）') : rejected(status);
+    if (status == 429) return failed('HTTP 429');
+    if (status != 200) return failed(message.isEmpty ? 'HTTP $status' : 'HTTP $status：$message');
+    if (body == null) return failed('应答无法解析');
+    final code = Po0Server._int(body['code']) ?? 0;
+    if (code >= 400 || body['success'] == false) {
+      if (code == 401 || code == 403) return rejected(code);
+      return failed(message.isNotEmpty ? message : (code >= 400 ? 'code $code' : 'po0 回了失败'));
+    }
+    return _judgeWhitelist(Po0Whitelist._fromJson(fields!), when, slot);
+  }
+
+  static Po0Result _judgeWhitelist(Po0Whitelist w, DateTime when, int? slot) {
     // 名单与 currentIp 都有才比得了；缺一个（老版 po0 只回个确认）无从比对，信 200
     final list = w.entries, ip = w.currentIp;
     final missed = list != null && ip != null && !list.any((e) => po0SameC24(e.ip, ip));
@@ -606,7 +810,7 @@ class Po0Result {
     Po0ResultKind.disabled => 'po0 没有开启防火墙',
     Po0ResultKind.notApplied => '加白未生效$_countSuffix',
     Po0ResultKind.slotConflict => po0SlotConflictMessage,
-    Po0ResultKind.invalidToken => 'token 无效',
+    Po0ResultKind.invalidToken => message.isEmpty ? 'token 无效' : message,
     Po0ResultKind.failed => '失败：$message',
   };
 
@@ -654,25 +858,43 @@ final _urlErrorPrefix = RegExp(r'^[A-Za-z]+ "[^"]*": ');
 /// 核心回的错误 → 界面里的失败原因：去掉 url.Error 带的整个地址，剩下的 token 换成脱敏写法。
 String po0ErrorText(String error) => redactPo0(error.trim().replaceFirst(_urlErrorPrefix, ''));
 
-/// 列表里一台 po0 的脱敏写法：`地址 · pgnfw_••••<后4位>[@N]`（地址、token 与槽位都从上报地址里取）。
+/// 应答开头（v2 的成功应答没人实测过，先记进日志）：脱敏、空白并成一个空格，最多 [max] 字节。
+String po0BodyHead(String body, {int max = 160}) {
+  final text = redactPo0(body).replaceAll(RegExp(r'\s+'), ' ').trim();
+  final out = StringBuffer();
+  var left = max;
+  for (final rune in text.runes) {
+    final c = String.fromCharCode(rune);
+    left -= utf8.encode(c).length;
+    if (left < 0) break;
+    out.write(c);
+  }
+  return out.toString();
+}
+
+/// 列表里一台 po0 的脱敏写法：`地址 · pgnfw_••••<后4位>[@N]`（地址、token 与槽位都从上报地址里取）；
+/// v2 的主机全都一样，写 `v2 · serviceId <n> · 脱敏 token`。
 /// 取不出地址的退回只给脱敏 token。
 String po0UrlLabel(String url) {
   final uri = Uri.tryParse(url);
   if (uri == null) return redactPo0(url);
+  final v2 = po0IsV2Url(url);
   final seg = uri.pathSegments;
   final i = seg.indexOf('firewall');
-  final token = i >= 0 && i + 1 < seg.length ? seg[i + 1] : '';
+  final token = v2 ? uri.queryParameters['token']! : (i >= 0 && i + 1 < seg.length ? seg[i + 1] : '');
   final slot = uri.queryParameters['slot'];
   final masked = maskPo0Token(slot == null || slot.isEmpty ? token : '$token@$slot');
+  if (v2) return 'v2 · serviceId ${uri.queryParameters['serviceId']} · $masked';
   final host = uri.host.contains(':') ? '[${uri.host}]' : uri.host;
   final address = uri.hasPort ? '$host:${uri.port}' : host;
   return address.isEmpty ? masked : '$address · $masked';
 }
 
 /// 自定义条目在列表 / 气泡里的名字与副标题（规格 §4）：有备注时标题 = 备注、副标题 = `地址 · 脱敏 token`；
-/// 没备注时照旧（标题 = 地址、副标题 = 脱敏 token）。
+/// 没备注时照旧（标题 = 地址、副标题 = 脱敏 token）。v2 的「地址」写成 `v2 · serviceId <n>`。
 (String title, String subtitle) po0CustomLabels(Po0CustomServer c) {
   final masked = maskPo0Token(c.token);
   final note = c.note.trim();
-  return note.isEmpty ? (c.address, masked) : (note, '${c.address} · $masked');
+  final where = c.version == Po0Version.v2 ? 'v2 · serviceId ${c.serviceId}' : c.address;
+  return note.isEmpty ? (where, masked) : (note, '$where · $masked');
 }

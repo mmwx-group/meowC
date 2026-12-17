@@ -41,6 +41,7 @@ class Po0Reporter {
     required this.log,
     this.interval = const Duration(minutes: 10),
     this.connectivityDebounce = const Duration(seconds: 3),
+    this.pushDedupe = const Duration(seconds: 30),
   });
 
   /// 设置开关
@@ -80,6 +81,9 @@ class Po0Reporter {
   /// 网络变化后等路由 / DHCP 稳定再报
   final Duration connectivityDebounce;
 
+  /// 主控推来的变更在这段时间里合并成一次重拉（见 [panelChanged]）
+  final Duration pushDedupe;
+
   /// 登录后紧接着 refreshExtras 也会来一次；这个间隔内只拉一次列表
   static const refreshDedupe = Duration(seconds: 30);
 
@@ -98,6 +102,8 @@ class Po0Reporter {
   DateTime? _refreshedAt;
   bool _reporting = false;
   bool _reportAgain = false;
+  Timer? _pushTimer;
+  bool _pushAgain = false;
 
   List<Po0Server> get servers => _servers;
 
@@ -131,6 +137,31 @@ class Po0Reporter {
       }
     });
   }
+
+  /// 主控说 po0 配置（或订阅）变了：重拉列表并上报。第一条立刻拉，[pushDedupe] 里后来的合并、到点再拉一趟（别丢了最后一次改动）。
+  /// 开关关着不拉。
+  void panelChanged() {
+    if (!isEnabled()) return;
+    if (_pushTimer != null) {
+      _pushAgain = true;
+      return;
+    }
+    _pushTimer = Timer(pushDedupe, () {
+      _pushTimer = null;
+      if (!_pushAgain) return;
+      _pushAgain = false;
+      panelChanged();
+    });
+    unawaited(refresh(force: true));
+  }
+
+  /// 核心推来的消息要不要重拉 po0 列表：主控改了 po0 配置（`meowPanelEvent`，kind = po0_changed）、订阅内容变了
+  /// （`meowSubChanged`：核心只在 rev 真变了才推，重连时的快照没变就不会来）。
+  static bool isPanelChange(Map<String, Object?> message) => switch (message) {
+    {'type': 'meowPanelEvent', 'data': {'kind': 'po0_changed'}} => true,
+    {'type': 'meowSubChanged'} => true,
+    _ => false,
+  };
 
   Future<void> _refresh() async {
     List<Po0Server>? panel;
@@ -220,8 +251,12 @@ class Po0Reporter {
     final now = DateTime.now();
     final fresh = <String, Po0Result>{};
     for (final r in results) {
-      final name = servers.firstWhereOrNull((s) => s.url == r.url)?.name ?? r.url;
+      final v2 = po0IsV2Url(r.url);
+      var name = servers.firstWhereOrNull((s) => s.url == r.url)?.name ?? r.url;
+      if (v2 && name.isEmpty) name = po0UrlLabel(r.url);
       log(describeResult(name, r));
+      // v2 的成功应答没人实测过：格式确认后去掉
+      if (v2 && r.status == 200) log('po0 加白 $name 的应答：${po0BodyHead(r.body)}');
       fresh[r.url] = Po0Result.judge(r, at: now);
     }
     // 核心漏回的（不该发生）记成失败，免得界面停在上一次的结论
@@ -261,6 +296,9 @@ class Po0Reporter {
           (e) =>
               e.$2.url == _panelServers[e.$1].url &&
               e.$2.name == _panelServers[e.$1].name &&
+              e.$2.version == _panelServers[e.$1].version &&
+              e.$2.serviceId == _panelServers[e.$1].serviceId &&
+              e.$2.urlV2 == _panelServers[e.$1].urlV2 &&
               e.$2.overrideKey == _panelServers[e.$1].overrideKey,
         );
     _panelServers = panel;
@@ -272,13 +310,14 @@ class Po0Reporter {
 
   static String _describe(String name, Po0ReportResult r) {
     if (r.error.isNotEmpty) return 'po0 加白 $name 失败：${r.error}';
-    if (r.tokenInvalid) {
-      return po0SlotFromUrl(r.url) == null ? 'po0 加白 $name 失败：po0 token 无效' : 'po0 加白 $name 失败：$po0SlotConflictMessage';
-    }
-    if (!r.ok) return 'po0 加白 $name 失败：HTTP ${r.status}';
-    final w = r.whitelist;
-    if (w == null) return 'po0 加白 $name 失败：响应无法解析';
-    return 'po0 加白 $name：白名单 ${w.count}/${w.limit ?? '?'}，当前 IP ${w.currentIp ?? '?'}${w.enabled ? '' : '（白名单未启用）'}';
+    final v = Po0Result.judge(r);
+    return switch (v.kind) {
+      Po0ResultKind.invalidToken => 'po0 加白 $name 失败：${v.message.isEmpty ? 'po0 token 无效' : v.message}',
+      Po0ResultKind.slotConflict || Po0ResultKind.failed => 'po0 加白 $name 失败：${v.message}',
+      Po0ResultKind.success || Po0ResultKind.disabled || Po0ResultKind.notApplied =>
+        'po0 加白 $name：白名单 ${v.entries?.length ?? 0}/${v.limit ?? '?'}，当前 IP ${v.currentIp ?? '?'}'
+            '${v.enabled == false ? '（白名单未启用）' : ''}',
+    };
   }
 
   void _ensureWatchers() {
@@ -314,6 +353,9 @@ class Po0Reporter {
     _timer = null;
     _connDebounce?.cancel();
     _connDebounce = null;
+    _pushTimer?.cancel();
+    _pushTimer = null;
+    _pushAgain = false;
     unawaited(_connSub?.cancel());
     _connSub = null;
     _lastConn = null;
@@ -372,7 +414,11 @@ final po0ReporterProvider = Provider<Po0Reporter>((ref) {
     onPanelServers: (s) => ref.read(po0PanelServersProvider.notifier).state = s,
     log: commonPrint.log,
   );
-  ref.onDispose(() => reporter.stop(notify: false));
+  final sub = clashMessage.controller.stream.where(Po0Reporter.isPanelChange).listen((_) => reporter.panelChanged());
+  ref.onDispose(() {
+    unawaited(sub.cancel());
+    reporter.stop(notify: false);
+  });
   return reporter;
 });
 

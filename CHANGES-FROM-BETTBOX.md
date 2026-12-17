@@ -406,3 +406,9 @@
 - `handleStop` 去掉 `force` 参数（`VpnPlugin.kt`、`GlobalState.kt`、`plugins/ServicePlugin.kt` 的调用处跟着改）：按「正在停止」（`isStopping`）去重，每次都停掉 `BettboxService` 与 VPN 服务，并清掉智能停止标记。
 - 测试：`test/models/vpn_props_test.dart`（缺省、旧配置没有这一项、存过的值）。只编过 Kotlin（`./gradlew :app:compileDebugKotlin`），没在真机上验被杀后恢复。
 
+## 2026-12-16 · po0 加白接口 v1 / v2 版本切换（规格 MeowX 仓库 Design/po0-v2-clients.md）
+- `core/meow_po0.go`：`meowPo0Report` 按上报地址的形状分版本（`meowPo0IsV2`：路径以 `/firewall.php` 结尾、查询串有 serviceId 与 token = v2）。v1 照旧 POST + 跳过证书校验；v2 是 GET、证书照常校验、只按 IPv4 连、不跟跳转。失败不换另一版。桥接参数不变。
+- 同文件的 `meowPo0Redact`：查询串 `token=` 与散落的 `pgnfw_…` 也换成脱敏写法（以前只换 `/api/firewall/<token>` 那段，v2 的 token 会原样进日志）。
+- `lib/models/meow.dart`：`Po0CustomServer`、`Po0PanelOverride` 加 `version`（`Po0Version`）与 `serviceId`（JSON 键 `service_id`），都可以没有；没有的不写，老数据读写不变。
+- 其余在 `lib/meowx/`：地址拼法 / 版本识别 / 粘整条链接 / v2 判定在 `panel/po0.dart`；`state/po0_reporter.dart` 收到内核的 `po0_changed`（`meowPanelEvent`）或订阅变更时重拉列表（30 秒内合并），日志文字改用 `Po0Result` 的结论；`pages/settings/po0_servers_page.dart` 加「接口版本」，自己添加的条目点一行改成整条可改（以前只能改备注）。
+- `po0_changed` 要内核 meowx-core 带 `po0_v2` 能力的版本才有（子模块指针发版时升）；旧内核下靠每 10 分钟那轮重拉。

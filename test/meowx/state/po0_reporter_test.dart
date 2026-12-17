@@ -35,11 +35,13 @@ class _Harness {
       log: logs.add,
       interval: interval,
       connectivityDebounce: debounce,
+      pushDedupe: pushDedupe,
     );
   }
 
   final Duration interval;
   static const debounce = Duration(milliseconds: 20);
+  static const pushDedupe = Duration(milliseconds: 100);
 
   bool enabled;
   late final Po0Reporter reporter;
@@ -443,6 +445,117 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 10));
       expect(h.fetches, 2);
       expect(h.sentUrls, ['https://209.248.57.93/api/firewall/t/add']);
+      h.dispose();
+    });
+  });
+
+  group('v1 / v2 版本切换（Design/po0-v2-clients.md）', () {
+    const v1Url = 'https://209.248.57.93/api/firewall/pgnfw_FAKEpanel1111/add';
+    final v2Url = po0V2ReportUrl(4321, 'pgnfw_FAKEpanel1111');
+    Po0Server server(Po0Version version, {String name = 'A'}) => Po0Server(
+      serverId: 2,
+      name: name,
+      ip: '209.248.57.93',
+      token: 'pgnfw_FAKEpanel1111',
+      url: v1Url,
+      version: version,
+      serviceId: 4321,
+      urlV2: v2Url,
+    );
+    String failAll(List<String> urls) => json.encode([
+      for (final u in urls) {'url': u, 'status': 500, 'body': ''},
+    ]);
+
+    test('本机切到 v2：立刻按 v2 地址报一次，旧结论丢掉；失败也不碰 v1；切回来再报一次', () async {
+      final h = _Harness(enabled: true, interval: const Duration(hours: 1))
+        ..servers = [server(Po0Version.v1)]
+        ..reply = failAll;
+      await h.reporter.refresh(force: true);
+      expect(h.sentUrls, [v1Url]);
+      final key = h.servers!.first.overrideKey;
+
+      h.overrides = {key: const Po0PanelOverride(version: Po0Version.v2)};
+      await h.reporter.reapplyOverrides();
+      expect((h.fetches, h.sends), (1, 2));
+      expect(h.sentUrls, [v2Url]);
+      expect(h.reporter.results.keys, [v2Url]);
+      expect(h.directHosts.last, ['console.po0.io']);
+
+      // 只改了用不到的那一栏：有效地址没变，不报
+      h.overrides = {key: const Po0PanelOverride(version: Po0Version.v2, address: '5.6.7.8')};
+      await h.reporter.reapplyOverrides();
+      expect(h.sends, 2);
+
+      h.overrides = const {};
+      await h.reporter.reapplyOverrides();
+      expect(h.sends, 3);
+      expect(h.sentUrls, [v1Url]);
+      h.dispose();
+    });
+
+    test('主控切了版本：重拉后按新版本报，界面拿到的主控条目也换掉（v1 地址没变）', () async {
+      final h = _Harness(enabled: true, interval: const Duration(hours: 1))
+        ..servers = [server(Po0Version.v1)]
+        ..reply = failAll;
+      await h.reporter.refresh(force: true);
+      h.servers = [server(Po0Version.v2)];
+      await h.reporter.refresh(force: true);
+      expect(h.sentUrls, [v2Url]);
+      expect(h.panelEvents.length, 2);
+      expect(h.panelEvents.last.single.version, Po0Version.v2);
+      h.dispose();
+    });
+
+    test('日志：v2 没名字写 serviceId + 脱敏 token；200 时另记应答开头；哪里都没有完整 token', () async {
+      final h = _Harness(enabled: true, interval: const Duration(hours: 1))..servers = [server(Po0Version.v2, name: '')];
+      h.reply = (urls) => json.encode([
+        {'url': urls.single, 'status': 200, 'body': '{"code":200,"echo":"pgnfw_FAKEpanel1111"}'},
+      ]);
+      await h.reporter.refresh(force: true);
+      expect(h.logs, [
+        'po0 加白 v2 · serviceId 4321 · pgnfw_••••1111：白名单 0/?，当前 IP ?',
+        'po0 加白 v2 · serviceId 4321 · pgnfw_••••1111 的应答：{"code":200,"echo":"pgnfw_••••1111"}',
+      ]);
+      h.reply = (urls) => json.encode([
+        {'url': urls.single, 'error': 'Get "${urls.single}": EOF'},
+      ]);
+      await h.reporter.report();
+      h.reply = (urls) => json.encode([
+        {'url': urls.single, 'status': 403, 'body': '<html>'},
+      ]);
+      await h.reporter.report();
+      expect(h.logs.last, 'po0 加白 v2 · serviceId 4321 · pgnfw_••••1111 失败：HTTP 403（被 Cloudflare 拦截）');
+      expect(h.logs.join(), isNot(contains('FAKEpanel')));
+      expect([for (final r in h.reporter.results.values) r.summary].join(), isNot(contains('FAKEpanel')));
+      h.dispose();
+    });
+  });
+
+  group('主控推来 po0 配置 / 订阅变了', () {
+    test('认哪些消息', () {
+      bool hit(Map<String, Object?> m) => Po0Reporter.isPanelChange(m);
+      expect(hit({'type': 'meowPanelEvent', 'data': {'kind': 'po0_changed', 'base': 'https://panel.example.com', 'ips': null}}), isTrue);
+      expect(hit({'type': 'meowSubChanged', 'data': {'base': 'b', 'key': 'k', 'rev': 'r'}}), isTrue);
+      expect(hit({'type': 'meowPanelEvent', 'data': {'kind': 'entry', 'server': 'a'}}), isFalse);
+      expect(hit({'type': 'meowPanelEvent', 'data': null}), isFalse);
+      expect(hit({'type': 'log', 'data': 'po0_changed'}), isFalse);
+    });
+
+    test('立刻重拉并上报；合并窗口里再来的只在到点后补一趟；关着不拉', () async {
+      final h = _Harness(enabled: true, interval: const Duration(hours: 1));
+      await h.reporter.refresh(force: true);
+      for (var i = 0; i < 3; i++) {
+        h.reporter.panelChanged();
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      expect((h.fetches, h.sends), (2, 2));
+      await Future<void>.delayed(_Harness.pushDedupe * 2.5);
+      expect((h.fetches, h.sends), (3, 3));
+
+      h.enabled = false;
+      h.reporter.panelChanged();
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      expect(h.fetches, 3);
       h.dispose();
     });
   });

@@ -280,4 +280,85 @@ void main() {
       expect(fmtReportTime(t, DateTime(2027, 1, 2)), '2026-11-20 09:05');
     });
   });
+
+  // v2（规格：MeowX 仓库 Design/po0-v2-clients.md §3）
+  group('v2 判定', () {
+    const v2 = 'https://console.example/x/firewall.php?action=add&serviceId=4321&token=pgnfw_FAKEtoken00001234';
+    const v2Slot = '$v2&slot=2';
+    const list = {
+      'enabled': true,
+      'whitelist': [
+        {'ip': '1.2.3.0/24', 'slot': 2},
+      ],
+      'limit': 5,
+      'currentIp': '1.2.3.4',
+    };
+    const html = '<!DOCTYPE html><title>Attention Required! | Cloudflare</title>';
+
+    test('401 / 403 是 JSON：token 或 serviceId 不对；带槽位的 403 是槽位冲突', () {
+      final r = _judge(v2, status: 401, body: {'code': 401, 'message': 'Unauthorized'});
+      expect(r.kind, Po0ResultKind.invalidToken);
+      expect(r.summary, 'token 或 serviceId 不对');
+      expect(_judge(v2Slot, status: 401, body: {}).kind, Po0ResultKind.invalidToken);
+      expect(_judge(v2, status: 403, body: {}).summary, 'token 或 serviceId 不对');
+      final conflict = _judge(v2Slot, status: 403, body: {'currentIp': '1.2.3.4'});
+      expect((conflict.kind, conflict.currentIp, conflict.slot), (Po0ResultKind.slotConflict, '1.2.3.4', 2));
+      expect(conflict.summary, po0SlotConflictMessage);
+      // v1 的 403 照旧
+      expect(_judge(_url, status: 403, body: {}).summary, 'token 无效');
+      expect(_judge(_url, status: 401, body: {'message': 'x'}).summary, '失败：HTTP 401');
+    });
+
+    test('401 / 403 不是 JSON：被 Cloudflare 拦截，不说成 token 问题', () {
+      for (final status in [401, 403]) {
+        final r = _judge(v2Slot, status: status, body: html);
+        expect(r.kind, Po0ResultKind.failed);
+        expect(r.summary, '失败：HTTP $status（被 Cloudflare 拦截）');
+      }
+    });
+
+    test('429 不看正文；其它状态码带上 message', () {
+      expect(_judge(v2, status: 429, body: {'message': 'slow down'}).summary, '失败：HTTP 429');
+      expect(
+        _judge(v2, status: 400, body: {'code': 400, 'message': 'serviceId is required'}).summary,
+        '失败：HTTP 400：serviceId is required',
+      );
+      expect(_judge(v2, status: 502, body: html).summary, '失败：HTTP 502');
+      expect(_judge(_url, status: 400, body: {'message': 'x'}).summary, '失败：HTTP 400');
+    });
+
+    test('200 但 code >= 400 / success: false 是失败', () {
+      expect(_judge(v2, body: {'code': 401, 'message': 'Unauthorized'}).summary, 'token 或 serviceId 不对');
+      expect(_judge(v2, body: {'code': 401, 'message': 'x', 'data': {}}).kind, Po0ResultKind.invalidToken);
+      expect(_judge(v2Slot, body: {'code': 403}).kind, Po0ResultKind.slotConflict);
+      expect(_judge(v2, body: {'code': 500, 'message': 'oops'}).summary, '失败：oops');
+      expect(_judge(v2, body: {'success': false, 'message': 'nope'}).summary, '失败：nope');
+      expect(_judge(v2, body: {'code': '500'}).summary, '失败：code 500');
+    });
+
+    test('200 的名单：顶层或包在 data 里；缺名单信 200；不是 JSON 是失败', () {
+      for (final body in [
+        list,
+        {'code': 200, 'message': 'ok', 'data': list},
+      ]) {
+        final r = _judge(v2Slot, body: body);
+        expect((r.kind, r.summary, r.currentIp, r.slot), (Po0ResultKind.success, '已加白 · 1/5', '1.2.3.4', 2));
+      }
+      expect(_judge(v2, body: {'data': {...list, 'enabled': false}}).kind, Po0ResultKind.disabled);
+      expect(_judge(v2, body: {'data': {...list, 'currentIp': '9.9.9.9'}}).kind, Po0ResultKind.notApplied);
+      // 顶层已经有名单时不看 data
+      expect(_judge(v2, body: {...list, 'data': {'enabled': false}}).kind, Po0ResultKind.success);
+      expect(_judge(v2, body: {'code': 200, 'message': 'ok'}).summary, '已加白');
+      expect(_judge(v2, body: html).summary, '失败：应答无法解析');
+    });
+
+    test('连接错误、message 里回显的 token 都脱敏；应答开头脱敏后最多 160 字节', () {
+      expect(_judge(v2, status: 0, error: 'Get "$v2": x509: unknown authority').summary, '失败：x509: unknown authority');
+      final r = _judge(v2, status: 400, body: {'message': 'bad pgnfw_FAKEtoken00001234'});
+      expect(r.summary, '失败：HTTP 400：bad pgnfw_••••1234');
+      final head = po0BodyHead('{"token":"pgnfw_FAKEtoken00001234",\n  "x":"${'加白' * 100}"}');
+      expect(head, startsWith('{"token":"pgnfw_••••1234", "x":"加白'));
+      expect(utf8.encode(head).length, inInclusiveRange(157, 160));
+    });
+  });
 }

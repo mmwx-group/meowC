@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"sync"
@@ -25,6 +26,10 @@ import (
 // 这里走 mihomo 的直连 dialer（与 DIRECT 出站同一条路：Android 由 DefaultSocketHook protect 出 VPN，
 // Windows TUN 下由 sing-tun 的 DefaultInterfaceFinder 绑到物理网卡；系统代理模式 Go 的 socket 本来就不认系统代理），
 // 并用 DirectHostResolver 解析（url 里一般直接是 IP）。po0 证书多半自签，跳过校验。
+//
+// po0 的接口有两版，版本写在上报地址里、按形状认（meowPo0IsV2，规格 MeowX 仓库 Design/po0-v2-clients.md §1）：
+// v1 是上面的 POST；v2（`…/firewall.php?action=add&serviceId=<n>&token=<token>`，Cloudflare 后面）是 GET、证书照常校验、
+// 只按 IPv4 连、不跟跳转。只打地址写的那一版，失败不换另一版。
 
 type Po0ReportParams struct {
 	Urls []string `json:"urls"`
@@ -81,14 +86,35 @@ func meowReportHTTPClient(roots *x509.CertPool, network string, timeout time.Dur
 	}
 }
 
+// meowPo0IsV2 按形状认上报地址的版本：路径以 `/firewall.php` 结尾、查询串里有 serviceId 与 token = v2，其余 = v1（同 Dart 端 po0IsV2Url）。
+func meowPo0IsV2(address string) bool {
+	u, err := url.Parse(address)
+	if err != nil || !strings.HasSuffix(u.Path, "/firewall.php") {
+		return false
+	}
+	q := u.Query()
+	return q.Has("serviceId") && q.Has("token")
+}
+
+func meowPo0V2Client() *http.Client {
+	client := meowReportHTTPClient(meowGgyRoots(), "tcp4", meowPo0Timeout)
+	// 地址里带着 token：不跟跳转，免得整条地址经 Referer 交给别的主机
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return client
+}
+
 func meowPo0ReportOne(client *http.Client, url string) Po0ReportResult {
 	res := Po0ReportResult{Url: url}
-	req, err := http.NewRequest(http.MethodPost, url, nil)
+	method, header := http.MethodPost, "Content-Type"
+	if meowPo0IsV2(url) {
+		method, header = http.MethodGet, "Accept"
+	}
+	req, err := http.NewRequest(method, url, nil)
 	if err != nil {
 		res.Error = err.Error()
 		return res
 	}
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(header, "application/json")
 	req.Header.Set("User-Agent", "MeowX")
 	resp, err := client.Do(req)
 	if err != nil {
@@ -130,7 +156,7 @@ func meowPo0Mask(token string) string {
 	return "pgnfw_••••" + key[len(key)-4:]
 }
 
-// handleMeowPo0Report 并发向每个 url 发一次空 body 的 POST（kind=ggy 时是 GET），逐个返回状态码与响应体 / 错误。
+// handleMeowPo0Report 并发向每个 url 发一次空 body 的 POST（v2 的地址与 kind=ggy 时是 GET），逐个返回状态码与响应体 / 错误。
 func handleMeowPo0Report(paramsString string, fn func(string)) {
 	go func() {
 		var params Po0ReportParams
@@ -143,12 +169,17 @@ func handleMeowPo0Report(paramsString string, fn func(string)) {
 		if params.Kind == meowReportKindGgy {
 			label, client, reportOne, redact = "ggy", meowGgyClient(meowGgyRoots()), meowGgyReportOne, meowGgyRedact
 		}
+		v2Client := meowPo0V2Client()
 		var wg sync.WaitGroup
 		for i, u := range params.Urls {
 			wg.Add(1)
 			go func(i int, u string) {
 				defer wg.Done()
-				results[i] = reportOne(client, u)
+				c := client
+				if params.Kind != meowReportKindGgy && meowPo0IsV2(u) {
+					c = v2Client
+				}
+				results[i] = reportOne(c, u)
 				if results[i].Error != "" {
 					// url 与错误（url.Error 带着整个 url）里都有 token，进日志前脱敏
 					log.Warnln("[MeowX] %s report %s: %s", label, redact(u), redact(results[i].Error))
