@@ -1,5 +1,8 @@
 // 代理延迟测试的调度（原 Bettbox 的 lib/views/proxies/common.dart，2026-11-17 删掉 Bettbox 界面时挪到这里）：
 // 节点页、代理组测速钮、托盘菜单与 ClashManager 都用它；原文件里只给旧代理页排版用的几个函数没有搬过来。
+import 'dart:async';
+import 'dart:collection';
+
 import 'package:bett_box/clash/clash.dart';
 import 'package:bett_box/common/common.dart';
 import 'package:bett_box/models/models.dart';
@@ -73,6 +76,40 @@ class DelayTestRequestPool {
 }
 
 final _delayTestRequestPool = DelayTestRequestPool();
+
+/// MeowX：批量测速的并发名额，先到先得，空出一个补一个。
+class DelayTestGate {
+  DelayTestGate(this.limit);
+
+  final int limit;
+  int _running = 0;
+  final _waiting = Queue<Completer<void>>();
+
+  Future<T> run<T>(Future<T> Function() action) async {
+    if (_running < limit) {
+      _running++;
+    } else {
+      // 名额由跑完的那个直接转交，_running 不变
+      final turn = Completer<void>();
+      _waiting.add(turn);
+      await turn.future;
+    }
+    try {
+      return await action();
+    } finally {
+      if (_waiting.isEmpty) {
+        _running--;
+      } else {
+        _waiting.removeFirst().complete();
+      }
+    }
+  }
+}
+
+/// MeowX：所有批量测速共用，同时最多 50 个，与核心的测速并发（core/common.go 的 mBatch）一致。
+/// 多发的只会在核心里排队，而 asyncTestDelay 的 6 秒从发出就算：排得久的正常节点还没开始测就被记成超时。
+/// 单独点一个节点（proxyDelayTest）不排这个队。
+final _batchGate = DelayTestGate(50);
 
 /// MeowX：有没有界面发起的测速还在等结果（ClashManager.onDelay 据此决定要不要为这条 delay 消息再排一趟拉代理组）。
 bool get hasPendingDelayTest => _delayTestRequestPool.pendingCount > 0;
@@ -160,7 +197,6 @@ Future<void> delayTest(
       }
       targets.add(DelayTestTarget(name: name, url: url));
     }
-    final concurrencyLimit = globalState.config.proxiesStyle.concurrencyLimit;
 
     // 按实际节点和实际测试地址创建任务，避免多个代理组别名重复测速。
     final delayTasks = targets.map((target) {
@@ -170,11 +206,7 @@ Future<void> delayTest(
       };
     }).toList();
 
-    // Execute tasks in batches
-    final batchedTasks = delayTasks.batch(concurrencyLimit);
-    for (final batchTasks in batchedTasks) {
-      await Future.wait(batchTasks.map((task) => task()));
-    }
+    await Future.wait(delayTasks.map(_batchGate.run));
     appController.addSortNum();
     appController.updateGroupsDebounce();
   }
