@@ -1,9 +1,7 @@
 import 'dart:async';
 import 'package:collection/collection.dart';
 
-import 'package:bett_box/common/common.dart';
 import 'package:bett_box/models/models.dart';
-import 'package:bett_box/meowx/pages/editor/editor_page.dart';
 import 'package:bett_box/providers/providers.dart';
 import 'package:bett_box/state.dart';
 import 'package:flutter/material.dart';
@@ -21,6 +19,7 @@ import '../../theme/m3_kit.dart';
 import '../../theme/meow_dialog.dart';
 import '../../theme/morph_menu.dart';
 import '../../theme/tokens.dart';
+import 'config_overview_page.dart';
 import 'me_kit.dart';
 
 enum _ProfileAction { refresh, rename, view, delete }
@@ -94,14 +93,12 @@ class _SubscriptionsCardState extends ConsumerState<SubscriptionsCard> {
           final latest = ref.read(profilesProvider).getProfile(p.id);
           if (latest != null) ref.read(profilesProvider.notifier).setProfile(latest.copyWith(label: name));
         case _ProfileAction.view:
-          final content = await (await p.getFile()).readAsString();
-          await ensureEditorRuntime();   // 编辑器的 Rust 库按需加载，进页面前等它就绪
-          if (!mounted) return;
-          await BaseNavigator.push<String>(
-            context,
-            EditorPage(title: p.label ?? p.id, content: content, readOnly: true),
-            maintainState: false,
-          );
+          // 当前档进配置总览（原文在它右上角）；别的档没有载入内核、没有规则集状态，直接看原文
+          if (p.id == ref.read(currentProfileIdProvider)) {
+            await mePush(context, const ConfigOverviewPage());
+          } else {
+            await showProfileText(context, p);
+          }
         case _ProfileAction.delete:
           await globalState.appController.deleteProfile(p.id);
       }
