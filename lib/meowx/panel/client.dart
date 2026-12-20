@@ -9,6 +9,7 @@ import 'package:dio/io.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../net/subscription_fetch.dart';
 import 'crypto.dart';
 import 'models.dart';
 import 'po0.dart';
@@ -18,10 +19,17 @@ typedef PanelFirewallTarget = ({Uri url, bool enabled});
 /// 妙妙屋X 主控客户端：证书拉取 / 缓存 / 验签 + 加密 RPC。
 /// 自带直连 HttpClient（不走 Bettbox 全局 HttpOverrides 的本地代理，避免 Windows 系统代理模式下成环）。
 class PanelClient {
-  PanelClient(String base, {Dio? dio, CertCache? cache})
-    : base = panelLoginBase(base) ?? (throw const PanelException('请输入有效的用户入口或主控地址')),
-      _dio = dio ?? _directDio(),
-      _cache = cache ?? const PrefsCertCache();
+  PanelClient(
+    String base, {
+    Dio? dio,
+    CertCache? cache,
+    Future<List<InternetAddress>> Function(String host)? systemLookup,
+    Future<List<InternetAddress>> Function(String host)? dohLookup,
+  }) : base = panelLoginBase(base) ?? (throw const PanelException('请输入有效的用户入口或主控地址')),
+       _dio = dio ?? _directDio(),
+       _cache = cache ?? const PrefsCertCache(),
+       _systemLookup = systemLookup ?? _defaultSystemLookup,
+       _dohLookup = dohLookup ?? _defaultDohLookup;
 
   /// 发给主控的 User-Agent：主控日志与安全事件里认得出是 MeowX 客户端；启动后由 MeowRoot 补上版本号。
   static String userAgent = 'MeowX (${Platform.isAndroid ? 'Android' : Platform.isWindows ? 'Windows' : Platform.isLinux ? 'Linux' : Platform.operatingSystem})';
@@ -30,6 +38,8 @@ class PanelClient {
   final String base;
   final Dio _dio;
   final CertCache _cache;
+  final Future<List<InternetAddress>> Function(String host) _systemLookup;
+  final Future<List<InternetAddress>> Function(String host) _dohLookup;
   Uint8List? _masterPub;
 
   String get host => Uri.parse(base).host;
@@ -50,68 +60,45 @@ class PanelClient {
 
   // ---- DNS 兜底 ----
   // 不开代理时主控请求走系统解析：运营商 DNS 解析不出（或给了个连不上的地址）就登不进去。
-  // 连接阶段失败时用 **按 IP 访问** 的 DoH 重新解析一次（所以它自己不依赖系统解析），把地址钉进一个
-  // 临时 Dio 重试。TLS 仍然按原域名做 SNI 与证书校验（SecureSocket.secure 的 host:），只是 TCP 连到
-  // 钉好的 IP —— Cloudflare 这类前置不给正确 SNI 是会直接 403 的。
-  // 只治「解析不出 / 连不上」；如果是那个 IP 本身被墙（DoH 也只会给回同一个地址），这条路救不了。
-  static const _dohEndpoints = [
-    'https://1.1.1.1/dns-query', // Cloudflare，证书带 IP SAN
-    'https://223.5.5.5/resolve', // AliDNS，1.1.1.1 不通时兜底
-  ];
+  // 连接阶段失败时用 **按 IP 访问** 的加密 DNS（阿里 + Cloudflare，与拉订阅同一套）重新解析，只试本机解析
+  // 结果以外的地址（同一个地址再连一次没有意义），至多 [SubFetchPolicy.maxResolvedIps] 个，连上就把地址钉住。
+  // TLS 仍然按原域名做 SNI 与证书校验（SecureSocket.secure 的 host:），只是 TCP 连到钉好的 IP ——
+  // Cloudflare 这类前置不给正确 SNI 是会直接 403 的。
+  // 只治 DNS 污染 / 解析不出；地址是对的却被重置（按 SNI 干扰、IP 被封），换 DNS 救不了，日志里能看出是哪种。
+  static Future<List<InternetAddress>> _defaultSystemLookup(String host) async {
+    try {
+      // 本机 DNS 不应答时别在这里干等（同拉订阅：限时与加密 DNS 一样）
+      return await SubscriptionHttp.systemLookup(host).timeout(SubFetchPolicy.dohTimeout);
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  static Future<List<InternetAddress>> _defaultDohLookup(String host) =>
+      SubscriptionHttp.doh(host, SubFetchPolicy.dohTimeout, CancelToken());
 
   String? _pinnedIP;
 
   /// 这一次失败是不是「还没连上」：只有这种才值得换个地址重试。
-  static bool _isConnectStage(DioException e) =>
-      e.type == DioExceptionType.connectionError || e.type == DioExceptionType.connectionTimeout;
+  /// TLS 握手失败在 Dio 里是 unknown（包着 HandshakeException），这时请求还没发出去，同样可以重试
+  /// （2026-12-18，Windows 用户登录主控只看到「unknown」，同 2026-11-20 订阅握手被掐那次）。
+  /// 只认 HandshakeException：握手之后的 TLS 错误是普通的 TlsException，请求可能已经到了主控，RPC 不能发两遍。
+  static bool isConnectStage(DioException e) => switch (e.type) {
+    DioExceptionType.connectionError || DioExceptionType.connectionTimeout => true,
+    DioExceptionType.unknown => e.error is HandshakeException,
+    _ => false,
+  };
 
-  /// 从 DoH 的 JSON 应答里取第一个 A 记录（type 1）。
-  static String? parseDohAnswer(dynamic body) {
-    final answers = body is Map ? body['Answer'] : null;
-    if (answers is! List) return null;
-    for (final a in answers) {
-      if (a is! Map) continue;
-      if (a['type'] != 1) continue;
-      final ip = a['data']?.toString().trim() ?? '';
-      if (ip.isNotEmpty && InternetAddress.tryParse(ip) != null) return ip;
-    }
-    return null;
-  }
-
-  Future<String?> _dohLookup(String name) async {
-    final dio = _directDio();
-    for (final ep in _dohEndpoints) {
-      try {
-        final res = await dio.get<dynamic>(
-          ep,
-          queryParameters: {'name': name, 'type': 'A'},
-          options: Options(
-            responseType: ResponseType.json,
-            receiveTimeout: const Duration(seconds: 8),
-            headers: {'accept': 'application/dns-json', HttpHeaders.userAgentHeader: userAgent},
-          ),
-        );
-        final ip = parseDohAnswer(res.data);
-        if (ip != null) {
-          commonPrint.log('MeowX panel: $name 经 $ep 解析为 $ip');
-          return ip;
-        }
-      } catch (e) {
-        commonPrint.log('MeowX panel: DoH $ep 失败 $e');
-      }
-    }
-    return null;
-  }
-
-  /// 把 TCP 目标钉到 [ip]，TLS 仍按原域名握手。
+  /// 把 TCP 目标钉到 [ip]，TLS 仍按原域名握手。连上 + 握手合计不超过 [SubFetchPolicy.cap]（Dio 的 connectTimeout 两段都算）。
   Dio _pinnedDio(String ip) {
-    final dio = Dio(BaseOptions(connectTimeout: const Duration(seconds: 15), receiveTimeout: const Duration(seconds: 20)));
+    final connectTimeout = SubFetchPolicy.cap(SubFetchRoute.resolvedIp);
+    final dio = Dio(BaseOptions(connectTimeout: connectTimeout, receiveTimeout: const Duration(seconds: 20)));
     dio.httpClientAdapter = IOHttpClientAdapter(
       createHttpClient: () {
         final client = HttpClient()..findProxy = (_) => 'DIRECT';
         client.connectionFactory = (uri, _, _) {
           final port = uri.hasPort && uri.port != 0 ? uri.port : (uri.scheme == 'https' ? 443 : 80);
-          final raw = Socket.connect(ip, port, timeout: const Duration(seconds: 15));
+          final raw = Socket.connect(ip, port, timeout: connectTimeout);
           final socket = uri.scheme == 'https'
               ? raw.then<Socket>((s) => SecureSocket.secure(s, host: uri.host))
               : raw;
@@ -123,22 +110,48 @@ class PanelClient {
     return dio;
   }
 
-  /// 发一次请求：连接阶段失败就 DoH 换地址重试一次。[send] 必须每次自己构造请求体
-  /// （rpc 的 body 是一次性的 Stream，复用会发出空包）。
+  /// 发一次请求：连接阶段失败就按加密 DNS 解析出的新地址依次重试。[send] 必须每次自己构造请求体
+  /// （rpc 的 body 是一次性的 Stream，复用会发出空包）。全部失败时抛第一次的错误，每一步都记在日志里。
   Future<T> _send<T>(Future<T> Function(Dio dio) send) async {
     final pinned = _pinnedIP;
     try {
       return await send(pinned == null ? _dio : _pinnedDio(pinned));
     } on DioException catch (e) {
-      if (!_isConnectStage(e)) rethrow;
+      if (!isConnectStage(e)) rethrow;
       _pinnedIP = null;
       if (InternetAddress.tryParse(host) != null) rethrow; // 本来就是 IP，没什么可解析的
-      final ip = await _dohLookup(host);
-      if (ip == null) rethrow;
-      final result = await send(_pinnedDio(ip));
-      _pinnedIP = ip;
-      return result;
+      commonPrint.log('MeowX panel: ${pinned ?? host} 连接失败（${connectErrorText(e, host)}），换加密 DNS 解析重试');
+      final (system, resolved) = await (_systemLookup(host), _dohLookup(host)).wait;
+      final fresh = SubFetchPolicy.freshAddresses([
+        ...system,
+        if (pinned != null) ?InternetAddress.tryParse(pinned),
+      ], resolved);
+      String list(Iterable<InternetAddress> a) => a.isEmpty ? '无' : a.map((x) => x.address).join(', ');
+      commonPrint.log('MeowX panel: $host 本机解析 ${list(system)}；加密 DNS ${list(resolved)}；要试 ${list(fresh)}');
+      for (final ip in fresh) {
+        try {
+          final result = await send(_pinnedDio(ip.address));
+          _pinnedIP = ip.address;
+          commonPrint.log('MeowX panel: 改用 ${ip.address} 连上 $host');
+          return result;
+        } on DioException catch (retry) {
+          commonPrint.log('MeowX panel: 按 ${ip.address} 连 $host 失败（${connectErrorText(retry, host)}）');
+          if (!isConnectStage(retry)) rethrow;
+        }
+      }
+      rethrow;
     }
+  }
+
+  /// 连不上主控时给人看的原因：Dio 包着的原始错误。TLS 握手被掐这类在 Dio 里是 unknown、message 为空，
+  /// 以前只显示「unknown」，日志里也没有，看不出原因。
+  static String connectErrorText(DioException e, String host) =>
+      SubFetchPolicy.scrub(SubFetchPolicy.errorText(e), host);
+
+  PanelException _connectFailure(String what, DioException e) {
+    final detail = connectErrorText(e, host);
+    commonPrint.log('MeowX panel: $what $host 失败：$detail');
+    return PanelException('无法连接主控：$detail');
   }
 
   /// 主控 X25519 公钥：缓存命中即用（后台重拉），否则拉取 `/api/secure/cert` 验签后缓存。
@@ -173,7 +186,7 @@ class PanelClient {
         ),
       );
     } on DioException catch (e) {
-      throw PanelException('无法连接主控：${e.message ?? e.type.name}');
+      throw _connectFailure('拉证书', e);
     }
     if (res.statusCode != 200 || res.data is! Map) {
       // 主控出错时回的一定是 JSON；出错码配上非 JSON（HTML 页 / 空）是主控前面的 CDN / 反代回的，主控本身没答
@@ -255,7 +268,7 @@ class PanelClient {
         ),
       );
     } on DioException catch (e) {
-      throw PanelException('无法连接主控：${e.message ?? e.type.name}');
+      throw _connectFailure('RPC $path', e);
     }
     final body = res.data ?? const [];
     final Uint8List plain;
