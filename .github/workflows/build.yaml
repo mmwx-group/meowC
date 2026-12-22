@@ -221,6 +221,9 @@ jobs:
             "--dart-define=APP_ASSET_SUFFIX=windows-$env:ARCH-setup.exe"
           )
           if ($env:IPINFO_TOKEN) { $flutterArgs += "--dart-define=IPINFO_TOKEN=$env:IPINFO_TOKEN" }
+          # 「关于」页的「核心版本」：Android 由 setup.dart 带上，这里直接调 flutter build，得自己传
+          $coreVersion = git -C core/Clash.Meta describe --tags --always
+          if ($coreVersion) { $flutterArgs += "--dart-define=MEOWX_CORE_VERSION=$coreVersion" }
           flutter @flutterArgs
 
       - name: Package Installer (Inno Setup)
