@@ -40,6 +40,7 @@ void main() {
         'miu': 'Miu',
         'snell': 'Snell',
         'ssh': 'SSH',
+        'naive': 'Naive',
       };
       for (final MapEntry(key: type, value: title) in table.entries) {
         expect(speedTestProtocolTitle(type), title, reason: type);
@@ -60,6 +61,7 @@ void main() {
         ('Ssh', 'SSH'),
         ('Miu', 'Miu'),
         ('Snell', 'Snell'),
+        ('Naive', 'Naive'),
       ]) {
         expect(speedTestProtocolTitle(type), title, reason: type);
       }

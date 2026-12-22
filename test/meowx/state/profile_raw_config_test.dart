@@ -55,6 +55,7 @@ Map<String, dynamic> _config(String mode, String nodeType) => {
   'proxies': [
     {'name': '香港 01', 'type': nodeType, 'tls': true, 'flow': 'xtls-rprx-vision'},
     {'name': 'snell 01', 'type': 'snell', 'version': 6},
+    {'name': 'naive 01', 'type': 'naive'},
   ],
 };
 
@@ -102,6 +103,8 @@ void main() {
       // snell 的版本跟在协议后面（节点卡片左下角显示「snell · 6」），别的协议不加
       expect(metas['snell 01']?.versionSuffix, ' · 6');
       expect(metas['香港 01']?.versionSuffix, '');
+      // naive 固定走 TLS，配置里没有 tls 字段
+      expect(metas['naive 01']?.securitySubtitle, 'tls');
 
       setProfiles([profile('p1').copyWith(selectedMap: {'节点选择': '香港 01'}), profile('p2')]);
       await _settle();

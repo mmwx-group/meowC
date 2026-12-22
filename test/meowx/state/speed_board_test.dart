@@ -81,6 +81,7 @@ void main() {
       expect(speedBoardProtocolCode('WireGuard'), 'wireguard');
       expect(speedBoardProtocolCode('Miu'), 'miu');
       expect(speedBoardProtocolCode('Snell'), 'snell');
+      expect(speedBoardProtocolCode('Naive'), 'naive');
       expect(speedBoardProtocolCode('ss'), 'ss');
       // 旧记录只有显示名（speedTestProtocolTitle 的结果）
       for (final type in ['ss', 'vless', 'vmess', 'trojan', 'hysteria2', 'tuic', 'anytls', 'socks5', 'wireguard', 'mieru']) {
