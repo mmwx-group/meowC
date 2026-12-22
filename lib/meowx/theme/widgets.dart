@@ -302,3 +302,16 @@ class BrandHead extends StatelessWidget {
 
 /// 圆角字体族：标题 / 大数字用（系统没有圆体时回落到默认字体）。
 final meowRounded = <String>['Google Sans', 'Segoe UI Variable Display', 'Segoe UI', 'Microsoft YaHei UI', 'Noto Sans SC', ...linuxCjkFallback];
+
+/// 给 [Slider] 一层自己的 Overlay；所有 Slider 都要包在里面。
+///
+/// Slider 一创建就在最近的 Overlay 里常驻一个数值气泡（showValueIndicator 关不掉）。页面被 Offstage 藏起来或正淡入时，
+/// 滑块不进无障碍树、气泡却还在，Flutter 3.44 会把没人认领的气泡节点发给引擎：整棵树被拒收，Windows 上再改窗口大小
+/// 就空指针崩溃（flutter/flutter#190357、#175041）。气泡放在滑块自己这一层里，就跟着页面一起藏。
+class SliderOverlay extends StatelessWidget {
+  const SliderOverlay({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Overlay.wrap(clipBehavior: Clip.none, child: child);
+}

@@ -409,7 +409,7 @@ class _GradientSlider extends StatelessWidget {
         thumbShape: _ColorThumbShape(color: thumbColor),
         overlayShape: SliderComponentShape.noOverlay,
       ),
-      child: Slider(padding: EdgeInsets.zero, value: value, min: 0, max: max, onChanged: onChanged),
+      child: SliderOverlay(child: Slider(padding: EdgeInsets.zero, value: value, min: 0, max: max, onChanged: onChanged)),
     );
   }
 }

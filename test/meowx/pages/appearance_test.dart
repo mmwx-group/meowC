@@ -9,6 +9,7 @@ import 'package:bett_box/meowx/pages/me/settings_rows.dart';
 import 'package:bett_box/meowx/state/app_icon.dart';
 import 'package:bett_box/meowx/state/meow_settings.dart';
 import 'package:bett_box/meowx/state/status.dart';
+import 'package:bett_box/meowx/theme/color_picker.dart';
 import 'package:bett_box/meowx/theme/glass.dart';
 import 'package:bett_box/meowx/theme/m3.dart';
 import 'package:bett_box/meowx/theme/meow_theme.dart';
@@ -19,6 +20,7 @@ import 'package:bett_box/state.dart';
 import 'package:material_color_utilities/material_color_utilities.dart';
 import 'package:bett_box/providers/providers.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -198,6 +200,45 @@ void main() {
     expect(find.text('自定义主题色'), findsNothing, reason: '确定后退回外观这一层');
     expect(find.text('自定义 #ABCDEF'), findsOneWidget);
     expect(_swatch('自定义', selected: true), findsOneWidget);
+  });
+
+  // 有这种节点时引擎拒收整棵无障碍树，Windows 上再改窗口大小就空指针崩溃，见 [SliderOverlay]
+  testWidgets('滑块所在的页藏到后台后，无障碍树里没有没人认领的节点', (tester) async {
+    final color = ValueNotifier(const Color(0xFF2D6FB0));
+    final hidden = ValueNotifier(false);
+    addTearDown(color.dispose);
+    addTearDown(hidden.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [themeSettingProvider.overrideWith(() => _Theme(const ThemeProps(textScale: TextScale(enable: true))))],
+        child: MaterialApp(
+          home: Scaffold(
+            body: ValueListenableBuilder(
+              valueListenable: hidden,
+              builder: (_, off, child) => Offstage(offstage: off, child: child),
+              child: ListView(children: [MeowPalette(controller: color), const TextScaleRow(), const GlassOverlayRow()]),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('滑块'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Slider), findsNWidgets(5), reason: '取色三根 + 文字缩放 + 玻璃强度');
+    hidden.value = true;
+    await tester.pumpAndSettle();
+
+    final all = <int>{}, listed = <int>{};
+    bool walk(SemanticsNode node) {
+      all.add(node.id);
+      listed.addAll(node.debugListChildrenInOrder(DebugSemanticsDumpOrder.traversalOrder).map((c) => c.id));
+      node.visitChildren(walk);
+      return true;
+    }
+
+    final root = tester.binding.renderViews.single.owner!.semanticsOwner!.rootSemanticsNode!;
+    walk(root);
+    expect(all.difference(listed), {root.id});
   });
 
   group('App 图标', () {

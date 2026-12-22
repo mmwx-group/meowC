@@ -16,6 +16,7 @@ import '../../theme/m3.dart';
 import '../../theme/m3_kit.dart';
 import '../../theme/page_title.dart';
 import '../../theme/tokens.dart';
+import '../../theme/widgets.dart';
 import 'me_kit.dart';
 
 /// 「我的 › 外观」里主题色 / 跟随系统取色 / App 图标几行（[AppearanceRows] 用）。M3 改版（2026-11）后外观只剩这几项：
@@ -558,13 +559,15 @@ class TextScaleRow extends ConsumerWidget {
         if (scale.enable)
           Padding(
             padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-            child: Slider(
-              min: minTextScale,
-              max: maxTextScale,
-              divisions: ((maxTextScale - minTextScale) / 0.05).round(),
-              label: '${(scale.scale * 100).round()}%',
-              value: scale.scale.clamp(minTextScale, maxTextScale),
-              onChanged: (v) => update((t) => t.copyWith(scale: v)),
+            child: SliderOverlay(
+              child: Slider(
+                min: minTextScale,
+                max: maxTextScale,
+                divisions: ((maxTextScale - minTextScale) / 0.05).round(),
+                label: '${(scale.scale * 100).round()}%',
+                value: scale.scale.clamp(minTextScale, maxTextScale),
+                onChanged: (v) => update((t) => t.copyWith(scale: v)),
+              ),
             ),
           ),
       ],
@@ -696,12 +699,14 @@ class GlassOverlayRow extends ConsumerWidget {
         _StackedRow(
           label: '玻璃模糊与折射强度',
           value: '${(frost * 100).round()}%',
-          child: Slider(
-            min: 0.0,
-            max: 1.0,
-            divisions: 10,
-            value: frost,
-            onChanged: (v) => ref.read(meowUiPrefsProvider.notifier).update((s) => s.copyWith(glassFrost: v)),
+          child: SliderOverlay(
+            child: Slider(
+              min: 0.0,
+              max: 1.0,
+              divisions: 10,
+              value: frost,
+              onChanged: (v) => ref.read(meowUiPrefsProvider.notifier).update((s) => s.copyWith(glassFrost: v)),
+            ),
           ),
         ),
       ],
