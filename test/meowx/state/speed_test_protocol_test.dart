@@ -40,6 +40,7 @@ void main() {
         'miu': 'Miu',
         'snell': 'Snell',
         'ssh': 'SSH',
+        'xwan': 'xwan',
         'naive': 'Naive',
       };
       for (final MapEntry(key: type, value: title) in table.entries) {
