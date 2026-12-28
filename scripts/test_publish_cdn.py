@@ -14,7 +14,7 @@ NOW = '2026-09-30T00:00:00Z'
 
 
 def f(name, sha='x'):
-    return {'kind': 'apk', 'arch': 'a', 'name': name, 'url': 'u', 'size': 1, 'sha256': sha}
+    return {'kind': 'apk', 'arch': 'universal' if 'universal' in name else 'arm64-v8a', 'name': name, 'url': 'u', 'size': 1, 'sha256': sha}
 
 
 class ClassifyTest(unittest.TestCase):
@@ -51,7 +51,7 @@ class MergeTest(unittest.TestCase):
     base = {
         'platforms': {
             'macos': {'version': '0.3.2', 'build': '40', 'files': [f('mac.dmg')]},
-            'android': {'version': '0.1.5', 'files': [f('MeowX-0.1.5-android-arm64-v8a.apk')]},
+            'android': {'version': '0.1.5', 'build': '6', 'files': [f('MeowX-0.1.5-android-arm64-v8a.apk')]},
         },
         'updatedAt': 'old',
     }
@@ -67,11 +67,17 @@ class MergeTest(unittest.TestCase):
     def test_same_version_merges_by_name(self):
         m = merge_manifest(self.base, 'android', '0.1.5', '6', [
             f('MeowX-0.1.5-android-universal.apk'),
-            f('MeowX-0.1.5-android-arm64-v8a.apk', sha='new'),
+            f('MeowX-0.1.5-android-arm64-v8a.apk'),
         ], NOW)
         files = {x['name']: x for x in m['platforms']['android']['files']}
         self.assertEqual(set(files), {'MeowX-0.1.5-android-arm64-v8a.apk', 'MeowX-0.1.5-android-universal.apk'})
-        self.assertEqual(files['MeowX-0.1.5-android-arm64-v8a.apk']['sha256'], 'new')
+        self.assertEqual(files['MeowX-0.1.5-android-arm64-v8a.apk']['sha256'], 'x')
+
+    def test_same_name_different_bytes_or_build_cannot_replace_a_release(self):
+        for build, sha in [('6', 'new'), ('7', 'x')]:
+            with self.assertRaises(SystemExit):
+                merge_manifest(self.base, 'android', '0.1.5', build,
+                               [f('MeowX-0.1.5-android-arm64-v8a.apk', sha=sha)], NOW)
 
     def test_late_writer_keeps_newer_manifest_time(self):
         later = '2026-09-30T00:00:01Z'
