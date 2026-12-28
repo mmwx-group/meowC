@@ -444,19 +444,12 @@ class _HandleState extends State<_Handle> with SingleTickerProviderStateMixin {
               offset: Offset(0, lifted ? .31 * pull / (pull.abs() + .38) : 0),
               child: Transform.translate(
                 offset: Offset(0, hint),
-                child: Container(
-                  width: lifted ? 36 : 32,
+                child: SizedBox(
                   height: 18,
-                  decoration: BoxDecoration(
-                    color: active ? cs.primary : cs.surfaceContainerLowest,
-                    borderRadius: BorderRadius.circular(10),
-                    boxShadow: [
-                      BoxShadow(color: cs.shadow.withValues(alpha: .12), blurRadius: 3, offset: const Offset(0, 1)),
-                    ],
-                  ),
-                  child: Center(
+                  child: Transform.scale(
+                    scale: lifted ? 1.12 : 1,
                     child: Column(
-                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         for (var y = 0; y < 2; y++)
                           Row(
@@ -467,10 +460,7 @@ class _HandleState extends State<_Handle> with SingleTickerProviderStateMixin {
                                   width: 3,
                                   height: 3,
                                   margin: const EdgeInsets.symmetric(horizontal: 1.5, vertical: 1),
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: active ? cs.onPrimary : accent,
-                                  ),
+                                  decoration: BoxDecoration(shape: BoxShape.circle, color: accent),
                                 ),
                             ],
                           ),
