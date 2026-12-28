@@ -20,11 +20,8 @@ import 'node_info_badge.dart';
 /// 名字是某个代理组时它的 icon（配置里组的 `icon`）；不是组、或者没配 icon 为空串。
 /// 成员是代理组的节点格、组卡上的「当前选中」都拿它画图标，和组标签 / 组卡标题上的是同一张。
 final groupIconProvider = Provider.autoDispose.family<String, String>(
-  (ref, name) => ref.watch(
-    currentGroupsStateProvider.select(
-      (s) => s.value.firstWhereOrNull((g) => g.name == name)?.icon ?? '',
-    ),
-  ),
+  (ref, name) =>
+      ref.watch(currentGroupsStateProvider.select((s) => s.value.firstWhereOrNull((g) => g.name == name)?.icon ?? '')),
 );
 
 /// 嵌套代理组的小图标：[name] 不是组、或者那个组没配 icon 时什么都不画、不占位。
@@ -63,7 +60,7 @@ class MsChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (text, color) = msStyle(context.mm, ms, mode, unit: false);   // 只写数字（同 iOS）
+    final (text, color) = msStyle(context.mm, ms, mode, unit: false); // 只写数字（同 iOS）
     final label = Text(
       text,
       maxLines: 1,
@@ -191,12 +188,12 @@ class FitRow extends StatelessWidget {
 }
 
 /// 组当前选中的节点，沿选中链解析到叶子（组里选的是另一个组就继续往下找）。
-final _currentLeafProvider = Provider.autoDispose.family<String, String>((ref, groupName) {
+final currentLeafProvider = Provider.autoDispose.family<String, String>((ref, groupName) {
   var name = groupName;
   final seen = <String>{};
   while (seen.add(name)) {
     final next = ref.watch(getSelectedProxyNameProvider(name));
-    if (next == null || next.isEmpty) break;   // 不是组（已到叶子）或还没有选中
+    if (next == null || next.isEmpty) break; // 不是组（已到叶子）或还没有选中
     name = next;
   }
   return name == groupName ? '' : name;
@@ -221,7 +218,7 @@ class CurrentBadges extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final leaf = ref.watch(_currentLeafProvider(groupName));
+    final leaf = ref.watch(currentLeafProvider(groupName));
     if (leaf.isEmpty) return const SizedBox.shrink();
     final show = ref.watch(nodeBadgeSwitchesProvider);
     final medal = show.route ? ref.watch(nodeMedalsProvider.select((m) => m[leaf])) : null;

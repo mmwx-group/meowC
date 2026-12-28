@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:bett_box/common/common.dart' show system;
 import 'package:bett_box/enum/enum.dart';
 import 'package:bett_box/providers/providers.dart';
 import 'package:flutter/material.dart';
@@ -16,6 +17,8 @@ import '../../theme/latency_badge.dart';
 import '../../theme/m3_kit.dart';
 import '../../theme/meow_dialog.dart';
 import '../../state/status.dart';
+import '../proxies/node_grid.dart' show pickNode;
+import 'home_proxy_row.dart';
 import 'node_picker.dart';
 
 /// 连接主卡（M3 Expressive，画布稿 Main）：状态（提示 / 大字 / 已运行）+ 圆角方块电源键（同 iOS）；「当前节点」行；「规则 | 全局 | 直连」连接式按钮组。
@@ -168,7 +171,6 @@ class _SubLine extends ConsumerWidget {
   }
 }
 
-/// 「当前节点」行：地区码图标块 + 节点名 + 所在组的路径 + 延迟胶囊，点了去节点页。
 /// 电源键边长 = 左边三行字（状态提示、大字状态、副标题）的总高，两边上下对齐（2026-11-17 用户反馈以前 116 太大、把卡片撑高）。
 /// 按系统字号算：字调大了电源键跟着变大，夹在 64–116 之间。行高与上面各行一致：小字继承 M3 bodyMedium 的 1.43 倍行高。
 double _powerSize(BuildContext context, bool dense) {
@@ -188,6 +190,20 @@ class _NodeRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final cs = context.cs;
     final mode = ref.watch(patchClashConfigProvider.select((s) => s.mode));
+    if (system.isAndroid && !isDesktopUi && mode != Mode.direct) {
+      final groups = ref.watch(currentGroupsStateProvider.select((s) => s.value));
+      final choices = groups
+          .where((g) => g.all.isNotEmpty && (g.type == GroupType.Selector || g.type.isComputedSelected))
+          .toList();
+      if (choices.isNotEmpty) {
+        return HomeProxyRow(
+          groups: choices,
+          global: mode == Mode.global,
+          color: color,
+          onSelect: (group, node) => unawaited(pickNode(ref, group, node)),
+        );
+      }
+    }
     final node = ref.watch(currentNodeProvider);
     final String name, sub;
     Widget? badge;

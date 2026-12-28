@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -165,6 +166,8 @@ class MeowUiPrefs {
     this.blockOrder = defaultBlockOrder,
     this.halfWidthBlocks = const {},
     this.hiddenBlocks = const {},
+    this.homePinnedGroups = const {},
+    this.didSlideHomeNode = false,
     this.showDesktopTakeover = false,
   });
 
@@ -194,6 +197,20 @@ class MeowUiPrefs {
   final List<HomeBlockId> blockOrder;
   final Set<HomeBlockId> halfWidthBlocks;
   final Set<HomeBlockId> hiddenBlocks;
+
+  /// 只供首页展示，按订阅存组名，不修改代理组选择或订阅内容。
+  final Map<String, String> homePinnedGroups;
+  final bool didSlideHomeNode;
+
+  MeowUiPrefs pinHomeGroup(String profileId, String group) {
+    final pins = {...homePinnedGroups};
+    if (group.isEmpty) {
+      pins.remove(profileId);
+    } else {
+      pins[profileId] = group;
+    }
+    return copyWith(homePinnedGroups: pins);
+  }
 
   /// 桌面端首页是否额外显示独立的「接管方式」卡片（默认关闭，侧栏底部已常驻 TUN / 系统代理开关）
   final bool showDesktopTakeover;
@@ -236,6 +253,8 @@ class MeowUiPrefs {
     List<HomeBlockId>? blockOrder,
     Set<HomeBlockId>? halfWidthBlocks,
     Set<HomeBlockId>? hiddenBlocks,
+    Map<String, String>? homePinnedGroups,
+    bool? didSlideHomeNode,
     bool? showDesktopTakeover,
   }) => MeowUiPrefs(
     preset: preset ?? this.preset,
@@ -248,6 +267,8 @@ class MeowUiPrefs {
     blockOrder: blockOrder ?? this.blockOrder,
     halfWidthBlocks: halfWidthBlocks ?? this.halfWidthBlocks,
     hiddenBlocks: hiddenBlocks ?? this.hiddenBlocks,
+    homePinnedGroups: homePinnedGroups ?? this.homePinnedGroups,
+    didSlideHomeNode: didSlideHomeNode ?? this.didSlideHomeNode,
     showDesktopTakeover: showDesktopTakeover ?? this.showDesktopTakeover,
   );
 
@@ -263,12 +284,7 @@ class MeowUiPrefs {
       columnsMode: HomeColumnsMode.doubleCol,
       heightMode: HomeCardHeightMode.compact,
       blockOrder: defaultBlockOrder,
-      halfWidthBlocks: const {
-        HomeBlockId.speed,
-        HomeBlockId.subscription,
-        HomeBlockId.features,
-        HomeBlockId.exitIp,
-      },
+      halfWidthBlocks: const {HomeBlockId.speed, HomeBlockId.subscription, HomeBlockId.features, HomeBlockId.exitIp},
       hiddenBlocks: const {},
     ),
     HomeLayoutPreset.minimal => copyWith(
@@ -291,6 +307,8 @@ class MeowUiPrefs {
     'blockOrder': [for (final b in blockOrder) b.name],
     'halfWidthBlocks': [for (final b in halfWidthBlocks) b.name],
     'hiddenBlocks': [for (final b in hiddenBlocks) b.name],
+    'homePinnedGroups': homePinnedGroups,
+    'didSlideHomeNode': didSlideHomeNode,
     'showDesktopTakeover': showDesktopTakeover,
   };
 
@@ -346,6 +364,12 @@ class MeowUiPrefs {
       blockOrder: parseOrder(json['blockOrder']),
       halfWidthBlocks: parseSet(json['halfWidthBlocks']),
       hiddenBlocks: parseSet(json['hiddenBlocks']),
+      homePinnedGroups: {
+        if (json['homePinnedGroups'] case final Map pins)
+          for (final entry in pins.entries)
+            if (entry.key is String && entry.value is String) entry.key as String: entry.value as String,
+      },
+      didSlideHomeNode: json['didSlideHomeNode'] == true,
       showDesktopTakeover: json['showDesktopTakeover'] == true,
     );
   }
@@ -368,6 +392,8 @@ class MeowUiPrefs {
       other.glassTinted == glassTinted &&
       other.columnsMode == columnsMode &&
       other.heightMode == heightMode &&
+      mapEquals(other.homePinnedGroups, homePinnedGroups) &&
+      other.didSlideHomeNode == didSlideHomeNode &&
       _listEq(other.blockOrder, blockOrder) &&
       other.halfWidthBlocks.length == halfWidthBlocks.length &&
       other.halfWidthBlocks.containsAll(halfWidthBlocks) &&
@@ -387,6 +413,8 @@ class MeowUiPrefs {
     Object.hashAll(blockOrder),
     Object.hashAllUnordered(halfWidthBlocks),
     Object.hashAllUnordered(hiddenBlocks),
+    Object.hashAllUnordered(homePinnedGroups.entries.map((e) => Object.hash(e.key, e.value))),
+    didSlideHomeNode,
     showDesktopTakeover,
   );
 }
