@@ -35,6 +35,8 @@ from pathlib import Path
 PUBLIC_BASE = 'https://dl.miaomiaowux.com'
 PREFIX = 'meowx'
 MANIFEST_KEY = f'{PREFIX}/latest.json'
+# 11 个平台独立发布时，最后一方可能连续遇到 10 次 ETag 冲突。
+MANIFEST_ATTEMPTS = 11
 
 # MeowX-<version>-<platform>-<rest>；rest 决定 kind / arch
 _NAME = re.compile(r'^MeowX-(?P<version>[0-9][^-]*)-(?P<platform>android|windows|linux)-(?P<rest>.+)$')
@@ -80,7 +82,13 @@ def merge_manifest(manifest: dict, platform: str, version: str, build: str, file
     else:
         merged = sorted(files, key=lambda f: f['name'])
     platforms[platform] = {'version': version, 'build': build, 'releasedAt': now, 'files': merged}
-    return {**manifest, 'platforms': platforms, 'updatedAt': now}
+    # 上传耗时不同，晚写入的任务可能更早开始。只比较各端约定的 UTC 时间，忽略无效旧值。
+    previous = manifest.get('updatedAt')
+    try:
+        dt.datetime.strptime(previous, '%Y-%m-%dT%H:%M:%SZ')
+    except (TypeError, ValueError):
+        previous = now
+    return {**manifest, 'platforms': platforms, 'updatedAt': max(previous, now)}
 
 
 def collect(dist: Path, version: str) -> dict[str, list[tuple[Path, dict]]]:
@@ -164,7 +172,7 @@ class R2:
                           '--content-type', 'application/json', '--cache-control', 'no-cache', *cond)
             if r.returncode == 0:
                 return True
-            if 'PreconditionFailed' in r.stderr or '412' in r.stderr:
+            if re.search(r'\b(?:ConditionalRequestConflict|PreconditionFailed|409|412)\b', r.stderr):
                 return False
             raise SystemExit(f'写 {MANIFEST_KEY} 失败：{r.stderr.strip()}')
 
@@ -230,16 +238,17 @@ def main() -> None:
             print(f'上传 {key}')
             r2.put_file(key, path, ctype, 'public, max-age=31536000, immutable')
 
-    for attempt in range(6):
+    for attempt in range(1, MANIFEST_ATTEMPTS + 1):
         manifest, etag = r2.get_manifest()
         for platform, files in entries.items():
             manifest = merge_manifest(manifest, platform, args.version, args.build, files, now)
         if r2.put_manifest(manifest, etag):
             break
-        print('latest.json 被并发修改，重读重试')
-        time.sleep(2 + attempt * 2)
+        if attempt < MANIFEST_ATTEMPTS:
+            print(f'清单并发冲突（{attempt}/{MANIFEST_ATTEMPTS}），将重读合并')
+            time.sleep(min(2 * attempt, 6))
     else:
-        raise SystemExit('latest.json 多次条件写冲突，放弃')
+        raise SystemExit(f'latest.json 连续 {MANIFEST_ATTEMPTS} 次条件写冲突，停止发布')
     print(f'已更新 {MANIFEST_KEY}：' + ', '.join(f'{p} {args.version}' for p in entries))
 
     print('校验公网地址：')

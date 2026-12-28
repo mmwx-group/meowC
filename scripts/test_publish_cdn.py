@@ -73,6 +73,12 @@ class MergeTest(unittest.TestCase):
         self.assertEqual(set(files), {'MeowX-0.1.5-android-arm64-v8a.apk', 'MeowX-0.1.5-android-universal.apk'})
         self.assertEqual(files['MeowX-0.1.5-android-arm64-v8a.apk']['sha256'], 'new')
 
+    def test_late_writer_keeps_newer_manifest_time(self):
+        later = '2026-09-30T00:00:01Z'
+        doc = merge_manifest({**self.base, 'updatedAt': later}, 'windows', '0.1.6', '7', [f('w.exe')], NOW)
+        self.assertEqual(doc['updatedAt'], later)
+        self.assertEqual(doc['platforms']['windows']['releasedAt'], NOW)
+
     def test_new_platform(self):
         m = merge_manifest(self.base, 'windows', '0.1.6', '7', [f('w.exe')], NOW)
         self.assertEqual(m['platforms']['windows']['version'], '0.1.6')
