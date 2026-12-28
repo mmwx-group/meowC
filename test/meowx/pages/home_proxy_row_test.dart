@@ -106,13 +106,15 @@ void main() {
     await _pump(tester, picks);
     await tester.pump(const Duration(seconds: 3));
     expect(haptics, isEmpty);
-    expect(find.text('上下滑动'), findsOneWidget);
+    expect(find.text('上下滑动'), findsNothing);
+    expect(find.text('1 / 4'), findsOneWidget);
     final pad = find.byKey(_slider);
     final center = tester.getCenter(pad) + const Offset(28, 0);
     final finger = await tester.startGesture(center);
     await finger.moveBy(const Offset(0, -31));
     await tester.pump();
     expect(find.text('东京'), findsOneWidget);
+    expect(find.text('2 / 4'), findsOneWidget);
     expect(picks, isEmpty);
     expect(haptics, [kSelection]);
     await finger.moveBy(const Offset(0, -60));
@@ -120,6 +122,7 @@ void main() {
     expect(picks, isEmpty);
     expect(haptics, [kSelection, kSelection, kSelection]);
     expect(find.text('首尔'), findsOneWidget);
+    expect(find.text('4 / 4'), findsOneWidget);
     await finger.moveBy(const Offset(0, -20));
     await tester.pump();
     expect(haptics.length, 3);
@@ -131,7 +134,7 @@ void main() {
     expect(tester.getCenter(pad) + const Offset(28, 0), center);
   });
 
-  testWidgets('延迟区也能起滑，取消和拖回原位都不提交，点箭头保留教学', (tester) async {
+  testWidgets('延迟区也能起滑，取消和拖回原位都不提交，点箭头只前进一步', (tester) async {
     recordHaptics();
     final picks = <(String, String)>[];
     await _pump(tester, picks);
@@ -152,7 +155,8 @@ void main() {
     await tester.tapAt(pad + const Offset(54, 16));
     await tester.pumpAndSettle();
     expect(picks, [('节点选择', '东京')]);
-    expect(find.text('上下滑动'), findsOneWidget);
+    expect(find.text('上下滑动'), findsNothing);
+    expect(find.text('1 / 4'), findsOneWidget);
   });
 
   testWidgets('刷新改变成员顺序时放弃拖动，只有一个成员时隐藏手柄', (tester) async {
@@ -184,7 +188,7 @@ void main() {
       ],
     );
     expect(find.byKey(_slider), findsNothing);
-    expect(find.text('上下滑动'), findsNothing);
+    expect(find.text('1 / 1'), findsNothing);
     expect(find.text('香港'), findsOneWidget);
   });
 

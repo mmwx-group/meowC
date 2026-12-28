@@ -332,11 +332,11 @@ class _NodeSliderState extends ConsumerState<_NodeSlider> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
-                                !dragging && !learned ? '上下滑动' : '${i + 1} / ${_last + 1}',
+                                '${i + 1} / ${_last + 1}',
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
-                                  color: dragging || !learned ? cs.primary : cs.onSurfaceVariant,
+                                  color: dragging ? cs.primary : cs.onSurfaceVariant,
                                 ),
                               ),
                               const SizedBox(height: 2),
