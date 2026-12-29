@@ -87,4 +87,73 @@ void main() {
       expect(calls, hasLength(2));
     },
   );
+
+  test('editing one product preserves other successful IPs', () async {
+    final writes = <String>[];
+    final calls = <String>[];
+    final model = MkcloudReporter(
+      store: MkcloudStore(getSecret: () async => List.filled(32, 3)),
+      send: (raw) async {
+        final payload = jsonDecode(raw) as Map;
+        final id = payload['hosting_id'] as String;
+        calls.add(id);
+        final skip = payload['skip_ip'] == '8.8.8.8';
+        if (!skip) writes.add(id);
+        return jsonEncode({'ok': true, 'ip': '8.8.8.8', 'skipped': skip});
+      },
+    );
+    addTearDown(model.dispose);
+    model.start();
+    await model.load();
+    await model.put('1', 'pwl_exampleA');
+    await model.put('2', 'pwl_exampleB');
+    await model.toggle(true);
+    await Future<void>.delayed(Duration.zero);
+    expect(writes, ['1', '2']);
+    calls.clear();
+    writes.clear();
+    await model.remove('2');
+    await model.put('1', 'pwl_exampleA');
+    await Future<void>.delayed(Duration.zero);
+    expect(calls, isEmpty);
+    expect(model.results.keys, ['1']);
+    await model.put('2', 'pwl_exampleB');
+    await Future<void>.delayed(Duration.zero);
+    expect(writes, ['2']);
+    writes.clear();
+    await model.put('2', 'pwl_exampleC');
+    await Future<void>.delayed(Duration.zero);
+    expect(writes, ['2']);
+    writes.clear();
+    await model.report();
+    expect(writes, ['1', '2']);
+  });
+
+  test('removal during a manual report keeps the remaining product', () async {
+    final gate = Completer<void>();
+    final writes = <String>[];
+    final model = MkcloudReporter(
+      store: MkcloudStore(getSecret: () async => List.filled(32, 3)),
+      send: (raw) async {
+        final id = (jsonDecode(raw) as Map)['hosting_id'] as String;
+        writes.add(id);
+        if (writes.length == 3) await gate.future;
+        return '{"ok":true,"ip":"8.8.8.8"}';
+      },
+    );
+    addTearDown(model.dispose);
+    model.start();
+    await model.load();
+    await model.put('1', 'pwl_exampleA');
+    await model.put('2', 'pwl_exampleB');
+    await model.toggle(true);
+    await Future<void>.delayed(Duration.zero);
+    final pending = model.report();
+    await model.remove('1');
+    gate.complete();
+    await pending;
+    await Future<void>.delayed(Duration.zero);
+    expect(model.results.keys, ['2']);
+    expect(writes, ['1', '2', '1', '2']);
+  });
 }

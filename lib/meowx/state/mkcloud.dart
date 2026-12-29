@@ -181,15 +181,25 @@ class MkcloudReporter extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
     final copy = Map<String, String>.of(next);
     try {
-      await store.write(value && copy.isNotEmpty, copy);
+      final nextEnabled = value && copy.isNotEmpty;
+      await store.write(nextEnabled, copy);
       if (_disposed) return false;
+      // 自动加白保持开启时，只清除已删除或换过密钥的产品。
+      // “从本机移除”不应重报其它产品，也不重置定时检查。
+      final keepReporting = enabled && nextEnabled;
+      final changed = copy.entries.any((e) => _keys[e.key] != e.value);
+      bool reset(String id) => !keepReporting || _keys[id] != copy[id];
+      _lastIp.removeWhere((id, _) => reset(id));
+      results.removeWhere((id, _) => reset(id));
       _keys
         ..clear()
         ..addAll(copy);
-      enabled = value && copy.isNotEmpty;
-      _lastIp.clear();
-      results.clear();
-      _sync();
+      enabled = nextEnabled;
+      if (!keepReporting) {
+        _sync();
+      } else if (changed) {
+        unawaited(report(checkOnly: true));
+      }
       return true;
     } catch (_) {
       error = '保存失败，请检查系统安全存储';
@@ -210,7 +220,8 @@ class MkcloudReporter extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
     try {
       for (final item in _keys.entries.toList()) {
-        if (_disposed || !enabled || _keys[item.key] != item.value) break;
+        if (_disposed || !enabled) break;
+        if (_keys[item.key] != item.value) continue;
         try {
           final raw = await send(
             jsonEncode({
@@ -219,7 +230,8 @@ class MkcloudReporter extends ChangeNotifier with WidgetsBindingObserver {
               if (checkOnly) 'skip_ip': _lastIp[item.key],
             }),
           );
-          if (_disposed || !enabled || _keys[item.key] != item.value) break;
+          if (_disposed || !enabled) break;
+          if (_keys[item.key] != item.value) continue;
           final result = jsonDecode(raw) as Map;
           if (result['ok'] == true) {
             final ip = result['ip'] as String;
