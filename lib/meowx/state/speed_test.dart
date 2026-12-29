@@ -41,6 +41,7 @@ String? speedTestProtocolTitle(String? type) {
     'miu' => 'Miu',
     'snell' => 'Snell',
     'ssh' => 'SSH',
+    'xwan' => 'xwan',
     'naive' => 'Naive',
     _ => t,
   };

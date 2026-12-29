@@ -37,6 +37,7 @@ class TypeBadge extends StatelessWidget {
     'shadowsocks' || 'ss' => (label: 'ss', color: mm.good),
     'shadowsocksr' || 'ssr' => (label: 'ssr', color: mm.good),
     'hysteria2' || 'hysteria' => (label: 'hy2', color: mm.down),
+    'xwan' => (label: 'xwan', color: const Color(0xFF10B981)),
     'tuic' => (label: 'tuic', color: mm.down),
     'anytls' => (label: 'anytls', color: mm.teal),
     'miu' => (label: 'miu', color: const Color(0xFFF2793D)),
