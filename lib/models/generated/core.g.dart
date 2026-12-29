@@ -336,6 +336,7 @@ const _$ActionMethodEnumMap = {
   ActionMethod.meowSpeedTestBoard: 'meowSpeedTestBoard',
   ActionMethod.meowTailscaleStatus: 'meowTailscaleStatus',
   ActionMethod.meowAkile: 'meowAkile',
+  ActionMethod.meowMkcloud: 'meowMkcloud',
   ActionMethod.meowRealtime: 'meowRealtime',
   ActionMethod.meowDirectFetch: 'meowDirectFetch',
   ActionMethod.setState: 'setState',

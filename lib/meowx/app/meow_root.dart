@@ -18,6 +18,7 @@ import '../pages/proxies/proxies_page.dart';
 import '../panel/client.dart';
 import '../panel/po0.dart';
 import '../state/akile_reporter.dart';
+import '../state/mkcloud.dart';
 import '../state/battery_prompt.dart';
 import '../state/connection.dart';
 import '../state/dial_failures.dart';
@@ -144,6 +145,9 @@ class _MeowRootState extends ConsumerState<MeowRoot> {
     // AkileCDN 白名单：同 GGY，以设置开关为准、不跟账号走。开着、Key 合法且有节点时，启动（核心 init 完）、开关刚打开、
     // 换 Key 时把全部节点报一次；新加的节点只报它自己；只删了节点不报；关掉 / Key 删掉 / 节点删光就停。
     // 网络变化、回前台、10 分钟定时轮由 AkileReporter 自己管
+    ref.listenManual(initProvider, (_, initialized) {
+      if (initialized) ref.read(mkcloudProvider).start();
+    }, fireImmediately: true);
     _akileSub = ref.listenManual(
       Provider<(bool, String, String, bool)>((r) {
         // 节点列表拼成规则 ID 串比较：freezed 列表的 == 只认同一个实例

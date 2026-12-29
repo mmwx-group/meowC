@@ -7,6 +7,8 @@ import '../../panel/ggy.dart';
 import '../../state/meow_settings.dart';
 import '../me/me_kit.dart';
 import 'akile_nodes_page.dart';
+import '../../state/mkcloud.dart';
+import 'mkcloud_page.dart';
 import 'ggy_tokens_page.dart';
 import 'po0_servers_page.dart';
 
@@ -20,11 +22,11 @@ const whitelistGroupTitle = '加白';
 const po0Description = '把本机出口 IP 上报到 po0 的加白服务器（主控登记的与自己添加的），每 10 分钟及网络变化时自动加白。';
 
 /// 「加白」组标题旁 ⓘ 里的说明
-const whitelistInfo = 'po0 加白：$po0Description\n\nGGY 加白：$ggyDescription\n\n$akileTitle：$akileDescription';
+const whitelistInfo = 'po0 加白：$po0Description\n\nGGY 加白：$ggyDescription\n\n$akileTitle：$akileDescription\n\n$mkcloudTitle：$mkcloudDescription';
 
 /// 手机入口行右侧的摘要：开着哪几项（都没开 =「未开启」）。
-String assistSummary(MeowSettings m) {
-  final on = [if (m.po0Enabled) 'po0', if (m.ggyEnabled) 'GGY', if (m.akileEnabled) 'AkileCDN'];
+String assistSummary(MeowSettings m, {bool mkcloud = false}) {
+  final on = [if (m.po0Enabled) 'po0', if (m.ggyEnabled) 'GGY', if (m.akileEnabled) 'AkileCDN', if (mkcloud) 'Mkcloud'];
   return on.isEmpty ? '未开启' : '${on.join(' · ')} 加白';
 }
 
@@ -76,6 +78,12 @@ class AssistRows extends ConsumerWidget {
           value: akileNodes == 0 ? null : '$akileNodes 个',
           chevron: true,
           onTap: () => mePush(context, const AkileNodesPage()),
+        ),
+        MeRow(
+          label: mkcloudTitle,
+          value: ref.watch(mkcloudProvider.select((m) => m.enabled)) ? '已开启' : '未开启',
+          chevron: true,
+          onTap: () => mePush(context, const MkcloudPage()),
         ),
       ],
     );

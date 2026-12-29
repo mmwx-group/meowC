@@ -45,6 +45,9 @@ void main() {
     expect(sub('/api/clash/subscribe?filename=x.yaml&token=X').downloadUrl('https://panel.example.com', subscriptionToken: 'T'),
         'https://panel.example.com/api/clash/subscribe?filename=x.yaml&token=X');
     expect(sub('x/abc?t=clash').downloadUrl('https://panel.example.com', subscriptionToken: 'T'), 'https://panel.example.com/x/abc?t=clash');
+    expect(sub('x/abc?t=clash').downloadUrl('https://panel.example.com/gate', subscriptionToken: 'T'), 'https://panel.example.com/gate/x/abc?t=clash');
+    const manual = '/api/user/device-subscribe?device_token=sample';
+    expect(sub(manual).downloadUrl('https://panel.example.com/gate', subscriptionToken: 'T'), 'https://panel.example.com/gate$manual');
   });
 
   test('账户订阅去重：主控关了短链接时同一路径下按 assignment_id / merged 区分', () {

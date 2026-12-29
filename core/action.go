@@ -287,6 +287,11 @@ func handleAction(action *Action, result ActionResult) {
 			result.success(value)
 		})
 		return
+	case meowMkcloudMethod:
+		handleMeowMkcloud(action.Data.(string), func(value string) {
+			result.success(value)
+		})
+		return
 	case meowAkileMethod:
 		handleMeowAkile(action.Data.(string), func(value string) {
 			result.success(value)

@@ -197,6 +197,35 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
 
     override fun onMethodCall(call: MethodCall, result: Result) {
         when (call.method) {
+            "subscriptionDeviceKey" -> {
+                val origin = call.arguments as? String
+                val uri = origin?.let { runCatching { java.net.URI(it) }.getOrNull() }
+                if (uri == null || uri.scheme != "https" || uri.host.isNullOrBlank() ||
+                    uri.rawUserInfo != null || uri.rawPath != "" || uri.rawQuery != null || uri.rawFragment != null) {
+                    result.error("invalid_origin", "主控地址无效", null)
+                    return
+                }
+                scope.launch {
+                    try {
+                        val key = withContext(Dispatchers.IO) {
+                            InstallationIdentity.readOrCreate(BettboxApplication.getAppContext(), uri.toASCIIString())
+                        }
+                        result.success(key)
+                    } catch (_: Exception) {
+                        result.error("identity_unavailable", "无法读取订阅设备凭据", null)
+                    }
+                }
+            }
+            "mkcloudStorageKey" -> scope.launch {
+                try {
+                    val secret = withContext(Dispatchers.IO) {
+                        InstallationIdentity.readOrCreate(BettboxApplication.getAppContext())
+                    }
+                    result.success(secret)
+                } catch (_: Exception) {
+                    result.error("key_unavailable", "无法读取本机密钥", null)
+                }
+            }
             "moveTaskToBack" -> {
                 activityRef?.get()?.moveTaskToBack(true)
                 result.success(true)
