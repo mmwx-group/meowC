@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:bett_box/meowx/config/subscription_device.dart';
 import 'package:bett_box/meowx/config/subscription_headers.dart';
 import 'package:bett_box/meowx/net/subscription_fetch.dart';
+import 'package:bett_box/meowx/panel/models.dart' show RemoteSubscription;
 
 void main() {
   const panel = 'https://panel.test';
@@ -124,6 +125,51 @@ void main() {
       devices.headers(short, panel, null),
       throwsA(isA<SubscriptionDeviceException>()),
     );
+  });
+
+  test('专属链接不混入账户令牌，末尾斜杠仍按专属地址处理', () async {
+    const path = '/api/user/device-subscribe/';
+    const item = RemoteSubscription(
+      name: 'fixture',
+      filename: '',
+      subscriptionPath: path,
+    );
+    expect(item.downloadUrl(panel, subscriptionToken: 'fixture'), '$panel$path');
+    final devices = SubscriptionDevices(
+      (_) => throw StateError('unexpected lookup'),
+      'linux',
+    );
+    expect(await devices.headers('$short#fragment', panel, null), isNull);
+    const dedicated = '$panel$path?device_token=fixture';
+    expect(await devices.headers(dedicated, panel, null), isNull);
+    final client = SubscriptionHttp(
+      userAgent: () => 'test',
+      proxyFor: (_) => 'DIRECT',
+    );
+    for (final url in [
+      '$dedicated&token=fixture',
+      '$dedicated&Token=fixture',
+      '$dedicated#fragment',
+    ]) {
+      await expectLater(
+        devices.headers(url, panel, null),
+        throwsA(isA<SubscriptionDeviceException>()),
+      );
+      await HttpOverrides.runZoned(
+        () => expectLater(
+          client.get(
+            url,
+            Options(),
+            SubFetchRoute.direct,
+            null,
+            const Duration(seconds: 1),
+            CancelToken(),
+          ),
+          throwsA(isA<SubscriptionDeviceException>()),
+        ),
+        createHttpClient: (_) => throw StateError('unexpected I/O'),
+      );
+    }
   });
 
   test('实际 TLS 取订阅，兼容旧主控和 UA 回退，不跟随跨站跳转，不对拒绝去头重试', () async {

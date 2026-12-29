@@ -392,7 +392,10 @@ class SubscriptionHttp {
     final identified = options.headers?.keys.any(isDeviceHeader) ?? false;
     final manual = isManualDeviceLink(target);
     final guarded = identified || manual;
-    if (guarded && (!target.isScheme('https') || target.userInfo.isNotEmpty || (manual && identified))) {
+    if (guarded &&
+        (!target.isScheme('https') ||
+            target.userInfo.isNotEmpty ||
+            (manual && (identified || target.hasFragment || target.queryParametersAll.keys.any((k) => k.toLowerCase() == 'token'))))) {
       throw const SubscriptionDeviceException('设备订阅地址或凭据冲突，已保留原配置。');
     }
     if (!guarded && route == SubFetchRoute.direct && bypassDirect != null) {

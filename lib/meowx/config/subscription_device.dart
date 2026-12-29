@@ -14,7 +14,9 @@ String? _prefix(Uri uri) {
 }
 
 bool isManualDeviceLink(Uri uri) =>
-    uri.path.endsWith('/api/user/device-subscribe') ||
+    uri.path
+        .replaceFirst(RegExp(r'/+$'), '')
+        .endsWith('/api/user/device-subscribe') ||
     uri.queryParametersAll.keys.any(
       (key) => key.toLowerCase() == 'device_token',
     );
@@ -35,6 +37,7 @@ String? subscriptionDeviceOrigin(String url, String? panel) {
       !target.isScheme('https') ||
       target.host.isEmpty ||
       target.userInfo.isNotEmpty ||
+      target.hasFragment ||
       url.contains('\\') ||
       target.origin != base.origin ||
       _prefix(target) != base.path.replaceFirst(RegExp(r'/+$'), '')) {
@@ -74,8 +77,14 @@ class SubscriptionDevices {
         isManualDeviceLink(target) &&
         (!target.isScheme('https') ||
             target.host.isEmpty ||
-            target.userInfo.isNotEmpty)) {
-      throw const SubscriptionDeviceException('设备专属订阅必须使用有效的 HTTPS 地址。');
+            target.userInfo.isNotEmpty ||
+            target.hasFragment ||
+            target.queryParametersAll.keys.any(
+              (k) => k.toLowerCase() == 'token',
+            ))) {
+      throw const SubscriptionDeviceException(
+        '设备专属订阅必须使用有效的 HTTPS 地址，不能混用完整订阅令牌。',
+      );
     }
     final origin = subscriptionDeviceOrigin(url, panel);
     if (origin == null ||
