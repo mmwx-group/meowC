@@ -93,6 +93,7 @@ final importingSubProvider = StateProvider<String?>((ref) => null);
 class AccountActions {
   AccountActions(this.ref);
   final Ref ref;
+  ({String host, String challenge})? _pending2fa;
 
   MeowAccount get _account => ref.read(meowSettingProvider).account;
 
@@ -110,12 +111,15 @@ class AccountActions {
     final client = _client(host);
     final r = await client.login(username: username, password: password);
     if (r is LoginSuccess) await _store(client.base, r);
-    if (r is LoginNeeds2FA) _update((a) => a.copyWith(host: client.base));
+    // 二步验证成功后再切换可信主控，避免把原账号身份交给未完成登录的主机。
+    _pending2fa = r is LoginNeeds2FA ? (host: client.base, challenge: r.twoFactorToken) : null;
     return r;
   }
 
   Future<LoginResult> complete2fa({required String twoFactorToken, required String code, bool recovery = false}) async {
-    final client = _client();
+    final pending = _pending2fa;
+    if (pending == null || pending.challenge != twoFactorToken) throw const PanelException('登录验证已过期，请重新登录');
+    final client = _client(pending.host);
     final r = recovery
         ? await client.loginRecovery(twoFactorToken: twoFactorToken, recoveryCode: code)
         : await client.login2fa(twoFactorToken: twoFactorToken, code: code);
@@ -133,6 +137,7 @@ class AccountActions {
   }
 
   Future<void> _store(String base, LoginSuccess ok) async {
+    _pending2fa = null;
     _update((a) => a.copyWith(host: base, token: ok.token, nickname: ok.nickname, avatarUrl: ok.avatarUrl));
   }
 
@@ -140,6 +145,7 @@ class AccountActions {
   /// 删档抛错就原样抛给界面提示，此时仍是登录态、可重试。当前档在其中时先切到剩下的第一份自有订阅，
   /// 没有才落到内置直连档（deleteProfile 自己会切到内部顺序的第一份，通常正是直连档）。与 iOS / macOS 同一套规则。
   Future<void> logout() async {
+    _pending2fa = null;
     final host = Uri.tryParse(_account.host)?.host ?? '';
     if (host.isNotEmpty) {
       final profiles = ref.read(profilesProvider);

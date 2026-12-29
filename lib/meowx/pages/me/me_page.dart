@@ -20,6 +20,7 @@ import '../../theme/widgets.dart';
 import '../../update/update_state.dart';
 import '../../state/mesh.dart';
 import '../settings/assist_page.dart';
+import '../../state/mkcloud.dart';
 import '../settings/networking_page.dart';
 import '../settings/proxy_apps_page.dart';
 import '../settings/wifi_switch_page.dart';
@@ -378,7 +379,7 @@ class _EntryList extends ConsumerWidget {
           entry(_Glyph.keyboard, '全局快捷键', null, page('全局快捷键', const HotkeyRows()), platform: true),
         ],
         entry(_Glyph.server, '本地代理', '$port · ${allowLan ? '局域网可用' : '仅本机'}', page('本地代理', const LocalProxyRows())),
-        entry(_Glyph.assist, '辅助功能', assistSummary(meow), () => showMeSheet(context, const AssistPage())),
+        entry(_Glyph.assist, '辅助功能', assistSummary(meow, mkcloud: ref.watch(mkcloudProvider.select((m) => m.enabled))), () => showMeSheet(context, const AssistPage())),
         // 只有一个开关，直接放在列表里，不进二级页
         LogSwitchRow(leading: icon(_Glyph.log)),
         entry(

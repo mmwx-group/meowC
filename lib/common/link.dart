@@ -52,7 +52,7 @@ class LinkManager {
     }
 
     subscription = _appLinks.uriLinkStream.listen((uri) {
-      commonPrint.log('onAppLink: $uri');
+      commonPrint.log('onAppLink: ${uri.scheme}');
       // MeowX：Linux 上是开着时点了深链，窗口可能收在托盘里，叫到前面（Windows 由 app_links 自己做）
       if (system.isLinux) window?.show();
       handle(uri);
@@ -60,7 +60,7 @@ class LinkManager {
     final launch = _launchLink;
     _launchLink = null;
     if (launch != null) {
-      commonPrint.log('launchLink: $launch');
+      commonPrint.log('launchLink: ${launch.scheme}');
       handle(launch);
     }
   }

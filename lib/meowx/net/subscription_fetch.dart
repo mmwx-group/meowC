@@ -6,6 +6,8 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 
+import '../config/subscription_device.dart';
+
 /// 拉订阅（导入 / 刷新 / 账户订阅 / 主控推送重拉 / 到期同步都经 [Request.getFileResponseForUrl] 走到这里）时，
 /// 连接层失败（握手被掐、连接被重置 / 关闭 / 拒绝、连不上、超时）就换一条路再试，成功即止，每条路各一次。
 ///
@@ -326,6 +328,29 @@ class SubscriptionFetcher {
   }
 }
 
+/// 已明确拒绝时立即终止，不能换 UA 或去掉设备标识重试。
+Future<Response<dynamic>> getDeviceSubscription(Uri initial, Future<Response<dynamic>> Function(Uri) get) async {
+  var uri = initial;
+  for (var step = 0; step <= 5; step++) {
+    final reply = await get(uri);
+    final status = reply.statusCode;
+    if (status == 200) return reply;
+    if (const {301, 302, 303, 307, 308}.contains(status)) {
+      uri = deviceRedirect(uri, reply.headers.value(HttpHeaders.locationHeader));
+      continue;
+    }
+    final reason = switch (status) {
+      400 => '设备参数有误',
+      403 => '设备已撤销或无订阅权限',
+      409 => '设备名额已满或发生冲突',
+      503 => '设备地址池或服务暂不可用',
+      _ => '服务器拒绝订阅请求',
+    };
+    throw SubscriptionDeviceException('$reason（HTTP $status），已保留原配置。');
+  }
+  throw const SubscriptionDeviceException('主控订阅重定向过多，已保留原配置。');
+}
+
 /// 真的去连：三种路各自一个 HttpClient。[context] 只给测试用（信任测试证书）；生产里 null。
 class SubscriptionHttp {
   SubscriptionHttp({
@@ -362,18 +387,29 @@ class SubscriptionHttp {
     Duration connectTimeout,
     CancelToken cancel,
   ) async {
-    if (route == SubFetchRoute.direct && bypassDirect != null) {
+    // 带安装凭据的请求必须严格校验证书并逐跳检查目的地，旧原生直连会自行跟随重定向。
+    final target = Uri.parse(url);
+    final identified = options.headers?.keys.any(isDeviceHeader) ?? false;
+    final manual = isManualDeviceLink(target);
+    final guarded = identified || manual;
+    if (guarded && (!target.isScheme('https') || target.userInfo.isNotEmpty || (manual && identified))) {
+      throw const SubscriptionDeviceException('设备订阅地址或凭据冲突，已保留原配置。');
+    }
+    if (!guarded && route == SubFetchRoute.direct && bypassDirect != null) {
       final res = await bypassDirect!(url, options, connectTimeout);
       if (res != null) return res;
     }
-    final target = Uri.parse(url);
     final dio = Dio(BaseOptions(connectTimeout: connectTimeout, sendTimeout: sendTimeout, receiveTimeout: receiveTimeout));
     dio.httpClientAdapter = IOHttpClientAdapter(
       createHttpClient: () {
         final client = HttpClient(context: context)
           ..autoUncompress = false
           ..userAgent = userAgent();
-        if (acceptBadCertificates) client.badCertificateCallback = (_, _, _) => true;
+        if (guarded) {
+          client.badCertificateCallback = (_, _, _) => false;
+        } else if (acceptBadCertificates) {
+          client.badCertificateCallback = (_, _, _) => true;
+        }
         switch (route) {
           case SubFetchRoute.viaCore:
             client.findProxy = proxyFor;
@@ -386,7 +422,25 @@ class SubscriptionHttp {
         return client;
       },
     );
-    return dio.get<dynamic>(url, options: options, cancelToken: cancel).whenComplete(() => dio.close());
+    try {
+      if (!guarded) return await dio.get<dynamic>(url, options: options, cancelToken: cancel);
+      return await getDeviceSubscription(target, (uri) async {
+        try {
+          final response = await dio.getUri<dynamic>(
+            uri,
+            options: options.copyWith(followRedirects: false, validateStatus: (status) => status != null),
+            cancelToken: cancel,
+          );
+          response.requestOptions.headers.removeWhere((key, _) => isDeviceHeader(key));
+          return response;
+        } on DioException catch (e) {
+          e.requestOptions.headers.removeWhere((key, _) => isDeviceHeader(key));
+          rethrow;
+        }
+      });
+    } finally {
+      dio.close();
+    }
   }
 
   /// 把原生那边回的 status / url / headers / body 包成 dio 的 [Response]；状态码不是 2xx 时同 dio 默认抛 badResponse。

@@ -8,7 +8,9 @@ import 'package:bett_box/clash/core.dart';
 import 'package:bett_box/common/common.dart';
 import 'package:bett_box/meowx/config/subscription_headers.dart';
 import 'package:bett_box/meowx/config/subscription_meta.dart';
+import 'package:bett_box/meowx/state/installation_secret.dart' show subscriptionDevices;
 import 'package:bett_box/meowx/state/mesh_whitelist.dart';
+import 'package:bett_box/state.dart' show globalState;
 import 'package:bett_box/meowx/state/selection_sync.dart';
 import 'package:bett_box/meowx/state/subscription_meta_store.dart';
 import 'package:bett_box/enum/enum.dart';
@@ -209,7 +211,13 @@ extension ProfileExtension on Profile {
   Future<Profile> update({bool validate = true, Map<String, String>? requestHeaders}) async {
     // MeowX：回的是通用订阅（分享链接）就换 clash.meta 的 UA 再要一次，见 fetchClashSubscription；
     // 本主控的订阅另带 X-MeowX-Mesh: on|off（喵窝白名单直连，见 lib/meowx/state/mesh_whitelist.dart）
-    final headers = meowSubscriptionRequestHeaders(id, url, requestHeaders);
+    final account = globalState.config.meow.account;
+    // 过期的会话仍保留账号昵称和本地订阅。退出登录或尚未完成登录时不信任仅记住的主控地址。
+    final headers = await subscriptionDevices.headers(
+      url,
+      account.token.isNotEmpty || account.nickname.isNotEmpty ? account.host : null,
+      meowSubscriptionRequestHeaders(id, url, requestHeaders),
+    );
     final response = await fetchClashSubscription(
       (ua) => request.getFileResponseForUrl(url, userAgent: ua, extraHeaders: headers),
       (r) => r.data as List<int>,
