@@ -81,7 +81,7 @@ Version: $VERSION
 Architecture: $ARCH
 Maintainer: MeowX <noreply@meowx.net>
 Installed-Size: $INSTALLED_KB
-Depends: libgtk-3-0t64 | libgtk-3-0, libayatana-appindicator3-1, libkeybinder-3.0-0, libegl1, libgles2
+Depends: libgtk-3-0t64 | libgtk-3-0, libayatana-appindicator3-1, libkeybinder-3.0-0, libsecret-tools, libegl1, libgles2
 Recommends: libgl1-mesa-dri
 Section: net
 Priority: optional

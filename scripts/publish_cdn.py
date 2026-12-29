@@ -32,9 +32,21 @@ import time
 import urllib.request
 from pathlib import Path
 
+if __package__:
+    from .r2_files import ConditionalFiles
+else:
+    from r2_files import ConditionalFiles
+
+if __package__:
+    from .release_guard import release_entry
+else:
+    from release_guard import release_entry
+
 PUBLIC_BASE = 'https://dl.miaomiaowux.com'
 PREFIX = 'meowx'
 MANIFEST_KEY = f'{PREFIX}/latest.json'
+# 11 个平台独立发布时，最后一方可能连续遇到 10 次 ETag 冲突。
+MANIFEST_ATTEMPTS = 11
 
 # MeowX-<version>-<platform>-<rest>；rest 决定 kind / arch
 _NAME = re.compile(r'^MeowX-(?P<version>[0-9][^-]*)-(?P<platform>android|windows|linux)-(?P<rest>.+)$')
@@ -61,11 +73,12 @@ def version_key(v: str) -> tuple[int, ...]:
     return tuple(int(x) for x in re.findall(r'\d+', v.split('+')[0]))
 
 
-def merge_manifest(manifest: dict, platform: str, version: str, build: str, files: list[dict], now: str) -> dict:
+def merge_manifest(manifest: dict, platform: str, version: str, build: str, files: list[dict], now: str,
+                   original: dict | None = None) -> dict:
     """把一个平台的新条目并进清单。
 
     - 新版本：整条替换（旧版本的包不再列出）
-    - 同版本（补传某个架构、重跑）：按文件名合并，同名覆盖
+    - 同版本（补传某个架构、重跑）：保留原文件，同名仅允许同一内容
     - 比线上旧：拒绝（避免在老提交上手动构建把所有人「更新」回旧版）
     """
     platforms = dict(manifest.get('platforms') or {})
@@ -73,14 +86,20 @@ def merge_manifest(manifest: dict, platform: str, version: str, build: str, file
     current_version = str(current.get('version') or '')
     if current_version and version_key(version) < version_key(current_version):
         raise SystemExit(f'{platform}: 线上已是 {current_version}，不发布更旧的 {version}')
-    if current_version == version:
-        by_name = {f['name']: f for f in current.get('files') or []}
-        by_name.update({f['name']: f for f in files})
-        merged = sorted(by_name.values(), key=lambda f: f['name'])
-    else:
-        merged = sorted(files, key=lambda f: f['name'])
-    platforms[platform] = {'version': version, 'build': build, 'releasedAt': now, 'files': merged}
-    return {**manifest, 'platforms': platforms, 'updatedAt': now}
+    entry = dict(version=version, build=build, releasedAt=now, files=files)
+    updated = release_entry(platform, current, entry, original)
+    if updated != current:
+        updated['files'].sort(key=lambda f: f['name'])
+    platforms[platform] = updated
+    if platforms == manifest.get('platforms'):
+        return manifest
+    # 上传耗时不同，晚写入的任务可能更早开始。只比较各端约定的 UTC 时间，忽略无效旧值。
+    previous = manifest.get('updatedAt')
+    try:
+        dt.datetime.strptime(previous, '%Y-%m-%dT%H:%M:%SZ')
+    except (TypeError, ValueError):
+        previous = now
+    return {**manifest, 'platforms': platforms, 'updatedAt': max(previous, now)}
 
 
 def collect(dist: Path, version: str) -> dict[str, list[tuple[Path, dict]]]:
@@ -114,7 +133,7 @@ def file_entry(path: Path, info: dict) -> dict:
     }
 
 
-class R2:
+class R2(ConditionalFiles):
     def __init__(self) -> None:
         missing = [k for k in ('R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY') if not os.environ.get(k)]
         if missing:
@@ -137,36 +156,22 @@ class R2:
             env=self.env, capture_output=True, text=True,
         )
 
-    def put_file(self, key: str, path: Path, content_type: str, cache_control: str) -> None:
-        r = self._aws('s3api', 'put-object', '--bucket', self.bucket, '--key', key, '--body', str(path),
-                      '--content-type', content_type, '--cache-control', cache_control)
-        if r.returncode != 0:
-            raise SystemExit(f'上传 {key} 失败：{r.stderr.strip()}')
-
     def get_manifest(self) -> tuple[dict, str | None]:
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / 'latest.json'
-            r = self._aws('s3api', 'get-object', '--bucket', self.bucket, '--key', MANIFEST_KEY, str(out))
-            if r.returncode != 0:
-                if 'NoSuchKey' in r.stderr or 'Not Found' in r.stderr:
-                    return {}, None
-                raise SystemExit(f'读取 {MANIFEST_KEY} 失败：{r.stderr.strip()}')
-            etag = json.loads(r.stdout).get('ETag')
-            return json.loads(out.read_text(encoding='utf-8')), etag
+            etag = self.fetch(MANIFEST_KEY, out)
+            if etag is None:
+                return {}, None
+            manifest = json.loads(out.read_bytes())
+            if not isinstance(manifest, dict) or not isinstance(manifest.get('platforms'), dict):
+                raise SystemExit('latest.json 格式无效，停止发布')
+            return manifest, etag
 
     def put_manifest(self, manifest: dict, etag: str | None) -> bool:
-        """条件写：线上被别人改过（ETag 变了）返回 False 让调用方重读重试。"""
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / 'latest.json'
             out.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-            cond = ['--if-match', etag] if etag else ['--if-none-match', '*']
-            r = self._aws('s3api', 'put-object', '--bucket', self.bucket, '--key', MANIFEST_KEY, '--body', str(out),
-                          '--content-type', 'application/json', '--cache-control', 'no-cache', *cond)
-            if r.returncode == 0:
-                return True
-            if 'PreconditionFailed' in r.stderr or '412' in r.stderr:
-                return False
-            raise SystemExit(f'写 {MANIFEST_KEY} 失败：{r.stderr.strip()}')
+            return self.put_if(MANIFEST_KEY, out, 'application/json', 'no-cache', etag)
 
 
 def _open(url: str, timeout: int):
@@ -222,24 +227,26 @@ def main() -> None:
         merge_manifest(current, platform, args.version, args.build, files, now)
 
     for platform, items in by_platform.items():
-        for path, info in items:
+        for (path, info), entry in zip(items, entries[platform]):
             key = f'{PREFIX}/{platform}/{path.name}'
             ctype = {'apk': 'application/vnd.android.package-archive', 'setup': 'application/vnd.microsoft.portable-executable',
                      'portable': 'application/zip', 'deb': 'application/vnd.debian.binary-package',
                      'appimage': 'application/vnd.appimage'}[info['kind']]
             print(f'上传 {key}')
-            r2.put_file(key, path, ctype, 'public, max-age=31536000, immutable')
+            r2.put_once(key, path, ctype, 'public, max-age=31536000, immutable', entry['sha256'])
 
-    for attempt in range(6):
-        manifest, etag = r2.get_manifest()
+    for attempt in range(1, MANIFEST_ATTEMPTS + 1):
+        snapshot, etag = r2.get_manifest()
+        manifest = snapshot
         for platform, files in entries.items():
-            manifest = merge_manifest(manifest, platform, args.version, args.build, files, now)
-        if r2.put_manifest(manifest, etag):
+            manifest = merge_manifest(manifest, platform, args.version, args.build, files, now, current)
+        if manifest == snapshot or r2.put_manifest(manifest, etag):
             break
-        print('latest.json 被并发修改，重读重试')
-        time.sleep(2 + attempt * 2)
+        if attempt < MANIFEST_ATTEMPTS:
+            print(f'清单并发冲突（{attempt}/{MANIFEST_ATTEMPTS}），将重读合并')
+            time.sleep(min(2 * attempt, 6))
     else:
-        raise SystemExit('latest.json 多次条件写冲突，放弃')
+        raise SystemExit(f'latest.json 连续 {MANIFEST_ATTEMPTS} 次条件写冲突，停止发布')
     print(f'已更新 {MANIFEST_KEY}：' + ', '.join(f'{p} {args.version}' for p in entries))
 
     print('校验公网地址：')
