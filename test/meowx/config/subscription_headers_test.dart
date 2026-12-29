@@ -31,6 +31,13 @@ void main() {
       expect(isShareLinkSubscription(bytes('STATUS=剩余流量 10G\n$links')), isTrue);
     });
 
+    test('识别明文和编码的 xwan 分享链接，保留 YAML 中的 xwan 节点', () {
+      const raw = 'xwan://sample@127.0.0.1:9#Example';
+      expect(isShareLinkSubscription(bytes(raw)), isTrue);
+      expect(isShareLinkSubscription(bytes(base64Url.encode(bytes(raw)))), isTrue);
+      expect(isShareLinkSubscription(bytes('proxies:\n  - {type: xwan, name: demo}')), isFalse);
+    });
+
     test('Clash YAML、网页、空内容、随便一段 base64 都不算', () {
       expect(isShareLinkSubscription(bytes('mixed-port: 7890\nproxies:\n  - {name: a, type: ss, server: vmess://x}\n')), isFalse);
       expect(isShareLinkSubscription(bytes('<html><a href="https://x">vless://y</a></html>')), isFalse);
