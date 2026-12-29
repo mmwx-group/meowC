@@ -54,7 +54,7 @@ class RemoteSubscription {
       final uri = Uri.tryParse(url);
       if (uri == null ||
           _normalizedPath(subscriptionPath).startsWith('/x/') ||
-          uri.path.endsWith('/api/user/device-subscribe') ||
+          uri.path.replaceFirst(RegExp(r'/+$'), '').endsWith('/api/user/device-subscribe') ||
           uri.queryParameters.keys.any((k) => k.toLowerCase() == 'device_token' || k.toLowerCase() == 'token') ||
           subscriptionToken.isEmpty) {
         return url;
