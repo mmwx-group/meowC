@@ -205,12 +205,21 @@ class _Prefix6 {
 /// `0.0.0.0/0` 与 `::/0` 等于整个不代理，也跳过。
 List<String> profileRouteExcludes(Object? tun) {
   final raw = tun is Map ? tun['route-exclude-address'] : null;
+  return normalizeRouteExcludes(raw is List ? raw : [?raw]);
+}
+
+/// 自动生成的系统路由不得盖住内核的 fake-ip 池。显式订阅路由不传保护网段。
+List<String> normalizeRouteExcludes(Iterable<Object?> entries, {List<String> protected = const []}) {
+  final protected4 = protected.map(Ipv4Cidr.parse).nonNulls.toList();
+  final protected6 = protected.map(_Prefix6.parse).nonNulls.toList();
   final out = <String>{};
-  for (final e in raw is List ? raw : [?raw]) {
+  for (final e in entries) {
     final v4 = Ipv4Cidr.parse(e.toString());
     final v6 = v4 == null ? _Prefix6.parse(e.toString()) : null;
-    if (v4 != null && v4.prefix > 0) out.add(v4.toString());
-    if (v6 != null && v6.length > 0) out.add(v6.toString());
+    if (v4 != null && v4.prefix > 0 && !protected4.any(v4.overlaps)) out.add(v4.toString());
+    if (v6 != null && v6.length > 0 && !protected6.any((p) => p.covers(v6) || v6.covers(p))) {
+      out.add(v6.toString());
+    }
   }
   return out.toList();
 }

@@ -66,6 +66,12 @@ class _Vpn extends VpnSetting {
   void onUpdate(VpnProps value) {}
 }
 
+// 界面测试只需要接管状态，避免在 Windows 的测试进程中调用真实的服务和目录插件。
+class _Takeover extends TakeoverController {
+  @override
+  TakeoverState build() => const TakeoverState();
+}
+
 class _Network extends NetworkSetting {
   @override
   NetworkProps build() => const NetworkProps();
@@ -177,6 +183,7 @@ List<Override> _overrides({
   isWideLayoutProvider.overrideWithValue(wide),
   isTwoPaneProvider.overrideWithValue(twoPane),
   declaredDnsModeProvider.overrideWithValue('fake-ip'),
+  takeoverProvider.overrideWith(_Takeover.new),
   tunEnabledProvider.overrideWithValue(true),
   systemProxyEnabledProvider.overrideWithValue(false),
   tunHintProvider.overrideWithValue(('未安装 MeowX 服务 · 开启时安装', true)),
@@ -587,6 +594,38 @@ void main() {
       final (a, b) = (rects[i - 1], rects[i]);
       expect(b.left > a.left || (b.left == a.left && b.top > a.top), isTrue, reason: '${titles[i - 1]} → ${titles[i]}');
     }
+  });
+
+  testWidgets('Windows 直连绕过开关保留 Steam 偏好和手动系统例外', (tester) async {
+    await _pump(
+      tester,
+      const SingleChildScrollView(child: TakeoverRows()),
+      size: const Size(320, 1500),
+      overrides: _overrides(),
+    );
+    final master = find.text('直连流量绕过内核');
+    final steam = find.text('Steam 下载直连');
+    expect(steam, findsNothing);
+    if (!system.isWindows) {
+      expect(master, findsNothing);
+      return;
+    }
+    final c = _container(tester, TakeoverRows);
+    final manual = c.read(networkSettingProvider).bypassDomain;
+    await tester.tap(master);
+    await tester.pump();
+    expect(c.read(meowSettingProvider).directBypassKernel, isTrue);
+    expect(steam, findsOneWidget);
+    await tester.tap(steam);
+    await tester.pump();
+    expect(c.read(meowSettingProvider).steamDownloadBypass, isTrue);
+    await tester.tap(master);
+    await tester.pump();
+    expect(steam, findsNothing);
+    expect(c.read(meowSettingProvider).directBypassKernel, isFalse);
+    expect(c.read(meowSettingProvider).steamDownloadBypass, isTrue);
+    expect(c.read(networkSettingProvider).bypassDomain, manual);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('平台专属分组：窄列 1.4 倍字号不溢出；快捷键显示组合键 / 未设置', (tester) async {

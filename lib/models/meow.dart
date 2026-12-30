@@ -424,6 +424,10 @@ abstract class MeowSettings with _$MeowSettings {
     @Default([]) List<String> bypassDomains,
     @Default([]) List<String> bypassCidrs,
 
+    /// Windows 接管时把显式绕过项交给系统。单独保存 Steam 偏好，关掉总开关后不再应用。
+    @Default(false) bool directBypassKernel,
+    @Default(false) bool steamDownloadBypass,
+
     /// 本地规则（原「自定义规则」，键名沿用）：经前置规则插在全部订阅规则之前（排在主控直连 / po0 直连 / 绕过代理 / 推送直连之后），只在规则模式生效
     @Default([]) List<MeowCustomRule> customRules,
     @Default(MeowLocalProxy()) MeowLocalProxy localProxy,

@@ -11,7 +11,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../state/connection.dart';
+import '../../state/meow_settings.dart';
 import '../../theme/tokens.dart';
+import '../settings/overrides_pages.dart';
 import '../settings/sys_proxy_bypass_page.dart';
 import 'me_kit.dart';
 
@@ -68,6 +70,10 @@ class TakeoverRows extends ConsumerWidget {
     final sys = ref.watch(systemProxyEnabledProvider);
     final (tunHint, tunWarn) = ref.watch(tunHintProvider);
     final installing = ref.watch(takeoverProvider.select((s) => s.installing));
+    final (direct, steam) = system.isWindows
+        ? ref.watch(meowSettingProvider.select((s) => (s.directBypassKernel, s.steamDownloadBypass)))
+        : (false, false);
+    final global = system.isWindows && ref.watch(patchClashConfigProvider.select((s) => s.mode == Mode.global));
     final bypass = ref.watch(networkSettingProvider.select((s) => s.bypassDomain.length));
     return MeRows(
       children: [
@@ -83,6 +89,37 @@ class TakeoverRows extends ConsumerWidget {
           value: sys,
           onChanged: (v) => ref.read(takeoverProvider.notifier).setSystemProxy(v),
         ),
+        if (system.isWindows) ...[
+          MeSwitchRow(
+            label: '直连流量绕过内核',
+            subtitleMaxLines: null,
+            subtitle: global
+                ? '全局模式下暂停，保留原有系统代理例外'
+                : tun
+                    ? 'TUN 仅排除「绕过代理」中的固定 IP 和网段，绕过的流量不计入统计'
+                    : '系统代理跳过「绕过代理」中的域名和单个 IPv4 地址，绕过的流量不计入统计',
+            value: direct,
+            onChanged: (v) => ref.read(meowSettingProvider.notifier)
+                .updateState((s) => s.copyWith(directBypassKernel: v)),
+          ),
+          if (direct) ...[
+            MeRow(
+              label: '管理绕过代理列表',
+              chevron: true,
+              onTap: () => mePush(context, const BypassPage()),
+            ),
+            MeSwitchRow(
+              label: 'Steam 下载直连',
+              subtitleMaxLines: null,
+              subtitle: global || tun || !sys
+                  ? '仅在启用系统代理、关闭 TUN 且非全局模式时生效'
+                  : '指定下载域名优先直连，不影响商店、登录和社区',
+              value: steam,
+              onChanged: (v) => ref.read(meowSettingProvider.notifier)
+                  .updateState((s) => s.copyWith(steamDownloadBypass: v)),
+            ),
+          ],
+        ],
         MeRow(
           label: '系统代理排除域名',
           value: '$bypass 条',

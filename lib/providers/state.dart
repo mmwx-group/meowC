@@ -1,6 +1,7 @@
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:bett_box/common/common.dart';
 import 'package:bett_box/enum/enum.dart';
+import 'package:bett_box/meowx/config/windows_bypass.dart';
 import 'package:bett_box/meowx/state/meow_settings.dart';
 import 'package:bett_box/meowx/state/mesh.dart';
 import 'package:bett_box/meowx/state/tun_routes.dart';
@@ -167,6 +168,12 @@ CoreState coreState(Ref ref) {
   );
 }
 
+// 总开关关闭时不随无关的 MeowSettings 变化重算路由和系统代理。
+MeowSettings? _windowsBypassSettings(Ref ref) {
+  if (!system.isWindows) return null;
+  return ref.watch(meowSettingProvider.select((s) => s.directBypassKernel ? s : null));
+}
+
 @riverpod
 UpdateParams updateParams(Ref ref) {
   final (
@@ -182,6 +189,7 @@ UpdateParams updateParams(Ref ref) {
   );
   // MeowX：喵窝开着时它的网段要进 TUN（安卓「绕过私有网络」时补进路由、桌面从排除的私网段里挖掉），见 meshAdjustTun
   final meshRoutes = ref.watch(meshTunRoutesProvider);
+  final windowsSettings = _windowsBypassSettings(ref);
   final routeExcludes = ref.watch(routeExcludesProvider);   // MeowX：配置里 tun.route-exclude-address 写的网段
   return ref.watch(
     patchClashConfigProvider.select(
@@ -196,7 +204,9 @@ UpdateParams updateParams(Ref ref) {
               ),
               bypassPrivateRouteAddress: realBypassPrivateRouteAddress,
             ),
-            routeExcludes,
+            windowsSettings == null
+                ? routeExcludes
+                : windowsTunExcludes(routeExcludes, windowsSettings, state),
           ),
           meshRoutes,
         ),
@@ -227,10 +237,14 @@ ProxyState proxyState(Ref ref) {
   );
   // MeowX：喵窝开着时把盖住站点网段的排除条目收窄，站点网段经系统代理交给喵窝（不改存着的清单），见 meshNarrowBypass
   final meshRoutes = ref.watch(meshTunRoutesProvider);
+  final windowsSettings = vm2.a ? _windowsBypassSettings(ref) : null;
+  final bypass = windowsSettings == null
+      ? vm2.b
+      : windowsProxyBypass(vm2.b, windowsSettings, ref.watch(patchClashConfigProvider), meshRoutes);
   return ProxyState(
     isStart: isStart,
     systemProxy: vm2.a,
-    bypassDomain: meshNarrowBypass(vm2.b, meshRoutes),
+    bypassDomain: meshNarrowBypass(bypass, meshRoutes),
     port: mixedPort,
   );
 }

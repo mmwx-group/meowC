@@ -10,6 +10,7 @@ import 'package:bett_box/enum/enum.dart';
 import 'package:bett_box/l10n/l10n.dart';
 import 'package:bett_box/meowx/config/meow_patch.dart';
 import 'package:bett_box/meowx/config/mesh_config.dart' show profileRouteExcludes;
+import 'package:bett_box/meowx/config/windows_bypass.dart';
 import 'package:bett_box/meowx/panel/node_match.dart';
 import 'package:bett_box/meowx/state/custom_rules.dart';
 import 'package:bett_box/meowx/state/mesh.dart';
@@ -695,7 +696,10 @@ class GlobalState {
     // MeowX：配置里写的排除网段并进 App 的清单，不再被盖掉
     final routeExcludes = profileRouteExcludes(rawConfig['tun']);
     if (profileId == config.currentProfile?.id) captureRouteExcludes(routeExcludes);
-    final routedTun = withRouteExcludes(realPatchConfig.tun, routeExcludes);
+    final routedTun = withRouteExcludes(
+      realPatchConfig.tun,
+      system.isWindows ? windowsTunExcludes(routeExcludes, config.meow, realPatchConfig) : routeExcludes,
+    );
     rawConfig['tun']['enable'] = realPatchConfig.tun.enable;
     rawConfig['tun']['device'] = realPatchConfig.tun.device;
     final dnsHijack = realPatchConfig.tun.dnsHijack;
