@@ -149,3 +149,6 @@ require (
 	golang.org/x/tools v0.24.0 // indirect
 	google.golang.org/protobuf v1.34.2 // indirect
 )
+
+// The root module must also select the XWAN DATAGRAM buffer changes.
+replace github.com/metacubex/quic-go => ./Clash.Meta/third_party/quic-go
