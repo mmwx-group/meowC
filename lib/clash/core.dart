@@ -285,8 +285,8 @@ class ClashCore {
     clashInterface.closeConnection(id);
   }
 
-  Future<void> closeConnections() async {
-    await clashInterface.closeConnections();
+  Future<void> closeConnections({bool networkChange = false}) async {
+    await clashInterface.closeConnections(networkChange: networkChange);
   }
 
   void resetConnections() {

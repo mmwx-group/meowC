@@ -25,7 +25,9 @@ import (
 	"github.com/metacubex/mihomo/common/yaml"
 	"github.com/metacubex/mihomo/component/age"
 	"github.com/metacubex/mihomo/component/dialer"
+	"github.com/metacubex/mihomo/component/iface"
 	"github.com/metacubex/mihomo/component/mmdb"
+	"github.com/metacubex/mihomo/component/netreset"
 	"github.com/metacubex/mihomo/component/resolver"
 	"github.com/metacubex/mihomo/component/updater"
 	"github.com/metacubex/mihomo/config"
@@ -332,9 +334,15 @@ func handleGetConnections() string {
 	return string(data)
 }
 
-func handleCloseConnections() bool {
+func handleCloseConnections(networkChange bool) bool {
 	runLock.Lock()
 	defer runLock.Unlock()
+	if networkChange {
+		iface.FlushCache()
+		resolver.ClearCache()
+		resolver.ResetConnection()
+		netreset.Run()
+	}
 	closeConnections()
 	return true
 }

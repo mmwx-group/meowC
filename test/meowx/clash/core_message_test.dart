@@ -44,6 +44,18 @@ Map<String, dynamic> _connJson(int i) => {
 };
 
 void main() {
+  testWidgets('换网事件携带 networkChange，手动关闭不重置连接池', (tester) async {
+    final h = _Handler();
+    for (final changed in [false, true]) {
+      final reply = changed ? h.closeConnections(networkChange: true) : h.closeConnections();
+      expect(h.sent.last['method'], 'closeConnections');
+      expect(h.sent.last['data'], changed ? {'networkChange': true} : null);
+      h.handleMessage(_reply(h.lastId, 'closeConnections', true));
+      expect(await reply, isTrue);
+    }
+    await tester.pump(const Duration(seconds: 31));
+  });
+
   // safeFuture 的超时与清理定时器在 testWidgets 的假时钟里走，用例末尾把它们推完
   testWidgets('回包到了就把 completer 从表里拿掉，不再留到 30s 后的清理定时器', (tester) async {
     final h = _Handler();

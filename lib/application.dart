@@ -167,8 +167,11 @@ class ApplicationState extends ConsumerState<Application>
       child: ClashManager(
         child: ConnectivityManager(
           onConnectivityChanged: (results) async {
-            if (!results.contains(ConnectivityResult.vpn)) {
-              clashCore.closeConnections();
+            // Windows 可以同时报告 VPN 和物理网卡。换网要让内核一起清掉旧连接池。
+            if (system.isWindows || !results.contains(ConnectivityResult.vpn)) {
+              unawaited(
+                clashCore.closeConnections(networkChange: system.isWindows),
+              );
             }
             if (system.isMacOS) {
               // Wait for DHCP and the default route to settle before moving the

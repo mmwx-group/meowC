@@ -119,7 +119,8 @@ func handleAction(action *Action, result ActionResult) {
 		result.success(handleGetConnections())
 		return
 	case closeConnectionsMethod:
-		result.success(handleCloseConnections())
+		params, _ := action.Data.(map[string]any)
+		result.success(handleCloseConnections(params["networkChange"] == true))
 		return
 	case resetConnectionsMethod:
 		result.success(handleResetConnections())

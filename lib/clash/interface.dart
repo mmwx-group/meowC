@@ -85,7 +85,7 @@ mixin ClashInterface {
 
   FutureOr<bool> closeConnection(String id);
 
-  FutureOr<bool> closeConnections();
+  FutureOr<bool> closeConnections({bool networkChange = false});
 
   FutureOr<bool> resetConnections();
 
@@ -423,8 +423,11 @@ abstract class ClashHandlerInterface with ClashInterface {
   }
 
   @override
-  Future<bool> closeConnections() {
-    return invoke<bool>(method: ActionMethod.closeConnections);
+  Future<bool> closeConnections({bool networkChange = false}) {
+    return invoke<bool>(
+      method: ActionMethod.closeConnections,
+      data: networkChange ? {'networkChange': true} : null,
+    );
   }
 
   @override
