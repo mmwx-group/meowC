@@ -157,12 +157,11 @@ class Build {
       workingDirectory: workingDirectory,
       runInShell: runInShell,
     );
-    process.stdout.listen((data) {
-      print(utf8.decode(data));
-    });
-    process.stderr.listen((data) {
-      print(utf8.decode(data));
-    });
+    // 子进程的输出可能在 UTF-8 字符中间分块。直接转发字节并等两条流都结束。
+    await Future.wait([
+      process.stdout.forEach(stdout.add),
+      process.stderr.forEach(stderr.add),
+    ]);
     final exitCode = await process.exitCode;
     if (exitCode != 0 && name != null) throw '$name error';
   }
