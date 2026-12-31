@@ -15,6 +15,8 @@ import 'package:bett_box/meowx/state/meow_settings.dart';
 import 'package:bett_box/meowx/state/realtime_sync.dart';
 import 'package:bett_box/meowx/state/status.dart';
 import 'package:bett_box/meowx/theme/badges.dart';
+import 'package:bett_box/meowx/theme/m3_kit.dart' show M3Card, M3IconTile;
+import 'package:bett_box/meowx/theme/target_icon.dart';
 import 'package:bett_box/meowx/theme/tokens.dart';
 import 'package:bett_box/meowx/theme/widgets.dart';
 import 'package:bett_box/models/models.dart';
@@ -175,6 +177,7 @@ Future<void> _pump(
   double textScale = 1.4,
   double bottomInset = 0,
   bool desktopWindow = false,
+  TargetPlatform? platform,
   Brightness brightness = Brightness.light,
 }) async {
   tester.view.physicalSize = size;
@@ -189,7 +192,7 @@ Future<void> _pump(
     ProviderScope(
       overrides: overrides,
       child: MaterialApp(
-        theme: ThemeData(brightness: brightness),
+        theme: ThemeData(brightness: brightness, platform: platform),
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(
             textScaler: TextScaler.linear(textScale),
@@ -765,6 +768,168 @@ void main() {
       expect(find.descendant(of: find.byType(GroupSummary), matching: find.text('38 ms')), findsOneWidget);   // 在测速钮上
       expect(find.byType(Switch), findsNothing);   // 没有「自动选择」开关了
       expect(_gridColumns(tester), size.width > 1000 ? 4 : 2);
+    }
+  });
+
+  testWidgets('Windows 双栏：图标不缩小，组名与类型同行，超时在第二行，摘要卡内测速靠右', (tester) async {
+    final group = _groups.first.copyWith(
+      icon: 'data:image/png;base64,'
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      now: '伦敦 01',
+      all: _nodes,
+    );
+    await _pump(
+      tester,
+      size: const Size(1048, 720),
+      overrides: _overrides(profile: _profile(selected: const {}), wide: true, twoPane: true, groups: [group]),
+      platform: TargetPlatform.windows,
+      desktopWindow: true,
+      textScale: 1,
+      brightness: Brightness.dark,
+    );
+
+    final card = _groupCard(group.name);
+    final summary = find.byType(GroupSummary);
+    Finder label(Finder parent, String text) => find.descendant(of: parent, matching: find.text(text));
+    void checkIcons() {
+      final tile = tester.getRect(find.descendant(of: card, matching: find.byType(M3IconTile)));
+      expect(tile.size, const Size.square(40));
+      expect(tile.center.dy, closeTo(tester.getCenter(card).dy, 1));
+      final firstLine = tester.getRect(label(card, group.name));
+      final secondLine = tester.getRect(label(card, '伦敦 01'));
+      expect(firstLine.left, greaterThan(tile.right));
+      expect(secondLine.left, closeTo(firstLine.left, 1));
+      expect(tile.center.dy, greaterThan(firstLine.center.dy));
+      expect(tile.center.dy, lessThan(secondLine.center.dy));
+      for (final (parent, size) in [(card, 22.0), (summary, 24.0)]) {
+        final icon = find.descendant(of: parent, matching: find.byType(CommonTargetIcon));
+        expect(tester.getRect(icon).size, Size.square(size));
+        expect(find.ancestor(of: icon, matching: find.byType(FittedBox)), findsNothing);
+      }
+    }
+
+    checkIcons();
+    expect(find.descendant(of: summary, matching: find.byType(M3Card)), findsOneWidget);
+    final name = label(card, group.name);
+    final node = label(card, '伦敦 01');
+    expect(tester.renderObject<RenderParagraph>(name).didExceedMaxLines, isFalse);
+    expect(tester.getCenter(label(card, '手动选择')).dy, closeTo(tester.getCenter(name).dy, 1));
+    expect(tester.getCenter(label(card, '超时')).dy, closeTo(tester.getCenter(node).dy, 1));
+    expect(tester.getTopLeft(node).dy, greaterThan(tester.getBottomLeft(name).dy));
+
+    final button = find.descendant(of: summary, matching: find.byType(GroupTestButton));
+    final center = tester.getCenter(button).dy;
+    for (final text in ['节点选择', '手动选择 · 12', '当前', '伦敦 01', '超时']) {
+      expect(tester.getCenter(label(summary, text)).dy, closeTo(center, 1));
+    }
+    expect(tester.getTopRight(button).dx, closeTo(tester.getTopRight(summary).dx - 12, 1));
+    final firstNode = find.descendant(of: find.byType(NodeSliverGrid), matching: find.text(_longName));
+    expect(tester.getBottomRight(summary).dy, lessThan(tester.getTopLeft(firstNode).dy));
+
+    final wideWidth = tester.getSize(card).width;
+    tester.view.physicalSize = const Size(760, 600);
+    await tester.pump();
+    checkIcons();
+    expect(tester.getSize(card).width, lessThan(wideWidth));
+    expect(tester.renderObject<RenderParagraph>(name).didExceedMaxLines, isFalse);
+    expect(tester.getTopLeft(label(summary, '当前')).dy, greaterThan(tester.getBottomLeft(label(summary, group.name)).dy));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Windows 双栏：滚动条单独占用栏间和页面右侧留白，滚动不遮挡卡片', (tester) async {
+    final nodes = List.generate(60, (i) => Proxy(name: '节点 $i', type: 'Vless'));
+    final groups = List.generate(20, (i) => _groups.first.copyWith(name: '策略组 $i', all: nodes, now: nodes.first.name));
+    await _pump(
+      tester,
+      size: const Size(960, 600),
+      overrides: _overrides(profile: _profile(selected: const {}), wide: true, twoPane: true, groups: groups),
+      platform: TargetPlatform.windows,
+      desktopWindow: true,
+      textScale: 1,
+    );
+    final list = find.byType(ListView);
+    final grid = find.byType(CustomScrollView);
+    final card = _groupCard('策略组 2');
+    final before = tester.getRect(card);
+    final summary = tester.getRect(find.byType(GroupSummary));
+    expect(summary.left, closeTo(tester.getTopRight(list).dx, 1));
+    for (final (view, edge) in [(list, before.right), (grid, summary.right)]) {
+      await tester.drag(view, const Offset(0, -100));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      final paint = find.descendant(
+        of: view,
+        matching: find.byWidgetPredicate((w) => w is CustomPaint && w.foregroundPainter is ScrollbarPainter),
+      );
+      final bar = tester.widget<CustomPaint>(paint).foregroundPainter! as ScrollbarPainter;
+      final bounds = tester.getRect(paint);
+      final trackLeft = bounds.right - bar.thickness - 2 * bar.crossAxisMargin;
+      expect(trackLeft, greaterThanOrEqualTo(edge - 0.01));
+      expect(bar.hitTest(Offset(bounds.width - 7, 20)), isTrue);
+    }
+    final after = tester.getRect(card);
+    expect(after.top, lessThan(before.top));
+    expect(after.right, before.right);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Windows 双栏：窄窗放大字号，国旗和四字组名完整，五位延迟不会挤掉类型和自动状态', (tester) async {
+    final group = _groups[1].copyWith(name: '🇭🇰 香港节点', now: '大阪 02');
+    await _pump(
+      tester,
+      size: const Size(724, 600),
+      overrides: _overrides(profile: _profile(selected: const {}), wide: true, twoPane: true, groups: [group]),
+      platform: TargetPlatform.windows,
+      desktopWindow: true,
+      textScale: 1.4,
+    );
+    for (final parent in [_groupCard(group.name), find.byType(GroupSummary)]) {
+      expect(find.descendant(of: parent, matching: find.text('🇭🇰')), findsOneWidget);
+      final name = find.descendant(of: parent, matching: find.text('香港节点'));
+      expect(tester.renderObject<RenderParagraph>(name).didExceedMaxLines, isFalse);
+    }
+    expect(find.text('延迟最低 · 12 · 自动'), findsOneWidget);
+    expect(find.text('12345 ms'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Windows 双栏：放大文字时长名称可悬停查看，切组仍显示自动选择和延迟', (tester) async {
+    await _pump(
+      tester,
+      size: const Size(760, 600),
+      overrides: _overrides(profile: _profile(), wide: true, twoPane: true),
+      platform: TargetPlatform.windows,
+      desktopWindow: true,
+    );
+    final longGroup = _groups[2].name;
+    final card = _groupCard(longGroup);
+    expect(find.descendant(of: card, matching: find.byTooltip(longGroup)), findsOneWidget);
+    final name = find.descendant(of: card, matching: find.text(longGroup));
+    expect(tester.renderObject<RenderParagraph>(name).didExceedMaxLines, isTrue);
+    await tester.tap(_groupCard('自动选择'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final summary = find.byType(GroupSummary);
+    expect(find.descendant(of: summary, matching: find.byTooltip(_longName)), findsOneWidget);
+    expect(find.descendant(of: summary, matching: find.text('延迟最低 · 12 · 自动')), findsOneWidget);
+    expect(find.descendant(of: summary, matching: find.text('38 ms')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('平板和 Linux 双栏仍使用原组卡与两行摘要', (tester) async {
+    for (final platform in [TargetPlatform.android, TargetPlatform.iOS, TargetPlatform.linux]) {
+      await _pump(
+        tester,
+        size: const Size(1048, 720),
+        overrides: _overrides(profile: _profile(), wide: true, twoPane: true),
+        platform: platform,
+        textScale: 1,
+      );
+      expect(tester.getSize(_groupCard('节点选择')).width, 250);
+      final summary = find.byType(GroupSummary);
+      final name = find.descendant(of: summary, matching: find.text('节点选择'));
+      final current = find.descendant(of: summary, matching: find.text('当前'));
+      expect(tester.getTopLeft(current).dy, greaterThan(tester.getBottomLeft(name).dy));
     }
   });
 

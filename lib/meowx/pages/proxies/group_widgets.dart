@@ -97,13 +97,21 @@ class _GroupChipBarState extends State<GroupChipBar> {
 /// 测过显示组延迟（= 当前选中节点的延迟，色阶同 [MsChip]），测速中转圈；点一下重新测本组。
 /// 默认是摘要卡里的胶囊，[compact] = 列表布局组卡上奶白胶囊。
 class GroupTestButton extends ConsumerWidget {
-  const GroupTestButton({super.key, required this.group, required this.delay, this.compact = false, this.height = 44});
+  const GroupTestButton({
+    super.key,
+    required this.group,
+    required this.delay,
+    this.compact = false,
+    this.height = 44,
+    this.showBolt = false,
+  });
   final Group group;
 
   /// 组延迟（getDelayProvider 同口径：null = 没测过，0 = 测试中，<0 = 超时）
   final int? delay;
   final bool compact;
   final double height;
+  final bool showBolt;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -142,7 +150,7 @@ class GroupTestButton extends ConsumerWidget {
                   ],
                 );
         } else {
-          content = Text(
+          final result = Text(
             LatencyBadge.text(delay, unit: !compact),
             maxLines: 1,
             softWrap: false,
@@ -153,6 +161,12 @@ class GroupTestButton extends ConsumerWidget {
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           );
+          content = showBolt
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [result, const SizedBox(width: 4), Icon(Icons.bolt_rounded, size: 16, color: fg)],
+                )
+              : result;
         }
         return Tooltip(
           message: S.testGroup,
@@ -174,6 +188,41 @@ class GroupTestButton extends ConsumerWidget {
       },
     );
   }
+}
+
+/// 桌面双栏里的长名称保留单行，悬停可以读到完整内容。
+Widget _windowsLabel(String text, TextStyle style, {String? tooltip}) => Tooltip(
+  message: tooltip ?? text,
+  excludeFromSemantics: true,
+  waitDuration: const Duration(milliseconds: 600),
+  child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+);
+
+/// 图标独占固定位置，只有名称参与伸缩。没有自定义图标时把名称中的国旗提到同一位置。
+Widget _windowsGroupName(Group group, {required double iconSize, required TextStyle style}) {
+  final name = group.icon.isEmpty ? nodeTitleWithoutFlag(group.name) : group.name;
+  return Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      if (group.icon.isNotEmpty) ...[
+        CommonTargetIcon(src: group.icon, size: iconSize),
+        const SizedBox(width: 7),
+      ] else if (name != group.name) ...[
+        SizedBox.square(
+          dimension: iconSize,
+          child: Center(
+            child: Text(
+              nodeTileLabel(group.name),
+              textScaler: TextScaler.noScaling,
+              style: TextStyle(fontFamily: 'Twemoji', fontSize: iconSize - 2, height: 1),
+            ),
+          ),
+        ),
+        const SizedBox(width: 7),
+      ],
+      Flexible(child: _windowsLabel(name, style, tooltip: group.name)),
+    ],
+  );
 }
 
 /// 组卡：两处用。
@@ -215,6 +264,9 @@ class GroupCard extends ConsumerWidget {
       child: group.icon.isEmpty ? null : CommonTargetIcon(src: group.icon, size: 22),
     );
     if (expanded != null) return _listCard(context, tile, current, delay, expanded!);
+    if (Theme.of(context).platform == TargetPlatform.windows) {
+      return _windowsCard(context, tile, current, MsChip(delay, mode: mode));
+    }
     return M3ListRow(
       title: group.icon.isEmpty ? nodeTitleWithoutFlag(group.name) : group.name,
       titleSize: 15,
@@ -226,6 +278,73 @@ class GroupCard extends ConsumerWidget {
       onTap: onTap,
       leading: tile,
       trailing: current.isEmpty ? null : LatencyBadge(ms: delay, mode: mode, unit: false, fontSize: 12),
+    );
+  }
+
+  /// Windows 双栏：左侧图标独占两行，右侧第一行放组名与类型，第二行放当前节点与延迟。
+  Widget _windowsCard(BuildContext context, Widget tile, String current, Widget latency) {
+    final cs = context.cs;
+    final name = group.icon.isEmpty ? nodeTitleWithoutFlag(group.name) : group.name;
+    final title = Row(
+      children: [
+        Flexible(
+          child: _windowsLabel(
+            name,
+            TextStyle(fontSize: MeowFont.callout, fontWeight: FontWeight.w700, color: cs.onSurface),
+            tooltip: group.name,
+          ),
+        ),
+        const SizedBox(width: 8),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 96),
+          child: FittedBox(fit: BoxFit.scaleDown, child: GroupTypeTag(group: group, onSelected: selected)),
+        ),
+      ],
+    );
+    final selection = Row(
+      children: [
+        Expanded(
+          child: _windowsLabel(
+            current.isEmpty ? '—' : current,
+            TextStyle(fontSize: MeowFont.caption, color: cs.onSurfaceVariant),
+          ),
+        ),
+        if (current.isNotEmpty) ...[
+          CurrentBadges(groupName: group.name),
+          const SizedBox(width: 6),
+          latency,
+        ],
+      ],
+    );
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? cs.secondaryContainer : cs.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: selected ? cs.primary : cs.cardBorder, width: selected ? 1.6 : 0.8),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+            child: Row(
+              children: [
+                MediaQuery.withNoTextScaling(child: tile),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [title, const SizedBox(height: 4), selection],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -401,9 +520,7 @@ class _GroupChevronState extends State<_GroupChevron> with SingleTickerProviderS
   );
 }
 
-/// 当前组摘要（樱粉主卡；液态玻璃主题下和其它卡片一样是磨砂玻璃卡片）：类型 + 成员数 + 当前选中 + 延迟 + 测速；
-/// url-test / fallback 组带「自动选择」开关，手选 = 固定。
-/// 手机（单组布局组按钮下面）按 ANodes 排成两行；[wide] = 宽屏右栏，按 WNodes 排成一行并带组名。
+/// 当前组摘要：组名、类型、成员数、当前选中与测速。Windows 双栏使用与节点网格同底色的卡片。
 class GroupSummary extends ConsumerWidget {
   const GroupSummary({super.key, required this.group, this.wide = false});
   final Group group;
@@ -423,6 +540,9 @@ class GroupSummary extends ConsumerWidget {
     final delay = current.isEmpty ? null : ref.watch(getDelayProvider(proxyName: current, testUrl: group.testUrl));
     final type =
         '${groupTypeLabel(group.type.name)} · ${group.all.length}${computed ? (fixed.isEmpty ? ' · 自动' : ' · 已固定') : ''}';
+    if (wide && Theme.of(context).platform == TargetPlatform.windows) {
+      return _windowsHeader(context, type, current, delay);
+    }
     final typeTag = Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
@@ -484,6 +604,68 @@ class GroupSummary extends ConsumerWidget {
           ),
           const SizedBox(height: 12),
           currentRow,
+        ],
+      ),
+    );
+  }
+
+  Widget _windowsHeader(BuildContext context, String type, String current, int? delay) {
+    final cs = context.cs;
+    final secondary = TextStyle(fontSize: MeowFont.caption, color: cs.onSurfaceVariant);
+    final title = Wrap(
+      spacing: 8,
+      runSpacing: 2,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        _windowsGroupName(
+          group,
+          iconSize: 24,
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: cs.onSurface),
+        ),
+        Text(type, style: secondary),
+      ],
+    );
+    final selection = Row(
+      children: [
+        Text('当前', style: secondary),
+        const SizedBox(width: 6),
+        NestedGroupIcon(current, size: 18, gap: 5),
+        Flexible(
+          child: _windowsLabel(
+            current.isEmpty ? '—' : current,
+            TextStyle(fontSize: MeowFont.footnote, fontWeight: FontWeight.w500, color: cs.onSurfaceVariant),
+          ),
+        ),
+        CurrentBadges(groupName: group.name),
+      ],
+    );
+    return M3Card(
+      radius: 18,
+      padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, c) {
+                // 给右侧测速按钮留位后，如果余下宽度不足约 36 个小字，就让当前节点另起一行。
+                if (c.maxWidth < 36 * MediaQuery.textScalerOf(context).scale(MeowFont.caption)) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [title, const SizedBox(height: 4), selection],
+                  );
+                }
+                return Row(
+                  children: [
+                    ConstrainedBox(constraints: BoxConstraints(maxWidth: c.maxWidth * 0.58), child: title),
+                    const SizedBox(width: 16),
+                    Expanded(child: selection),
+                  ],
+                );
+              },
+            ),
+          ),
+          const SizedBox(width: 12),
+          GroupTestButton(group: group, delay: delay, height: 32, showBolt: true),
         ],
       ),
     );
