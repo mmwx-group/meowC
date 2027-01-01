@@ -342,8 +342,11 @@ func handleCloseConnections(networkChange bool) bool {
 		resolver.ClearCache()
 		resolver.ResetConnection()
 		netreset.Run()
+	} else {
+		// A handoff can leave the old interface usable. Only the explicit
+		// close-all command should terminate every tracked connection.
+		closeConnections()
 	}
-	closeConnections()
 	return true
 }
 
