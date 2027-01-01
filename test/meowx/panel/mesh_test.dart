@@ -4,6 +4,30 @@ import 'package:bett_box/meowx/state/mesh.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('喵窝按范围接入已批准的共享网段，注册和撤销不遗留旧网段', () {
+    final list = MeshDeviceList.parse({
+      'sites': [
+        {'id': 1, 'original': '192.168.1.0/24', 'advertised': '10.233.0.0/24'},
+      ],
+      'shared_devices': [
+        {
+          'id': 2,
+          'name': 'nas',
+          'routes': ['192.168.50.0/24', '192.168.50.20/24', '0.0.0.0/0', '8.8.0.0/16', '100.64.0.0/16', '10.0.0.0/8', '10.1.1.1/32', 'bad'],
+          'pending_routes': ['172.16.0.0/16'],
+        },
+      ],
+    });
+    for (final scope in ['sites', 'full']) {
+      final state = MeshState(sharedDevices: list.sharedDevices, accessScope: scope);
+      expect(state.siteRoutes(), ['192.168.50.0/24']);
+      expect(state.siteRoutes(own: list.sites), ['10.233.0.0/24', '192.168.50.0/24']);
+      expect(state.copyWith(accessScope: 'servers').siteRoutes(), isEmpty);
+      expect(state.copyWith(accessScope: '').siteRoutes(), isEmpty);
+      expect(state.copyWith(sharedDevices: const []).siteRoutes(), isEmpty);
+    }
+  });
+
   group('mesh/status 的 joined_admin', () {
     test('加入了管理员的喵窝：取用户名', () {
       final s = MeshPanelStatus.parse({'available': true, 'control_url': 'https://c', 'joined_admin': 'admin'});

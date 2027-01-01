@@ -341,7 +341,7 @@ abstract class MeowMesh with _$MeowMesh {
     /// MagicDNS 后缀（如 meowx.internal）：这个后缀的域名交给喵窝
     @Default('') String magicDns,
 
-    /// 本账号站点在喵窝里用的网段（主控 `mesh/devices` 的 sites[].advertised）
+    /// 已接入的自有站点及授权共享网段（以主控发布的地址为准）
     @Default([]) List<String> routes,
 
     /// 入网时报给控制服务器的设备名（规范化过的，见 `meshHostname`）

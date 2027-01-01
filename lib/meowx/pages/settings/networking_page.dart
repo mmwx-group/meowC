@@ -224,6 +224,9 @@ class MeshDetails extends ConsumerWidget {
     final mm = context.mm;
     final name = meowNestName(context);
     final state = ref.watch(meshProvider);
+    final sharedRoutes = state.sharedRoutes;
+    final sharedDevices = state.sharedDevices.where((d) => !d.isSiteRouter);
+    final locals = ref.watch(meshLocalIPv4sProvider);
     final mesh = ref.watch(meowSettingProvider.select((s) => s.mesh));
     final running = ref.watch(isRunningProvider);
     final phase = meshPhase(enabled: mesh.enabled, running: running, state: state, fallbackId: mesh.nodeId);
@@ -301,15 +304,35 @@ class MeshDetails extends ConsumerWidget {
           ),
         ],
         // 同网络里别人的设备（加入了管理员的喵窝时）：只读，点按复制地址，不给改名 / 删除
-        if (state.sharedDevices.isNotEmpty) ...[
+        if (sharedDevices.isNotEmpty) ...[
           const SizedBox(height: 12),
           MeSection(
             title: '同网络的设备',
             // 站点路由器（访问范围是「服务器 + 管理员站点」时）没有地址，全是这种时不写「点按复制」
-            note: state.sharedDevices.any((d) => d.ipv4.isNotEmpty) ? '点按复制地址' : null,
+            note: sharedDevices.any((d) => d.ipv4.isNotEmpty) ? '点按复制地址' : null,
             children: [
-              for (final d in state.sharedDevices)
+              for (final d in sharedDevices)
                 _DeviceRow(device: d, isSelf: false, selfOnline: false, path: pathOf(d), showOwner: true),
+            ],
+          ),
+        ],
+        if (sharedRoutes.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          MeSection(
+            title: '共享网段',
+            children: [
+              for (final entry in sharedRoutes.entries)
+                MeRow(
+                  label: entry.key,
+                  subtitle: [entry.value.username, entry.value.name].where((s) => s.isNotEmpty).join(' · '),
+                  value: meshActiveSites([entry.key], locals).isEmpty
+                      ? '本地网段冲突'
+                      : !mesh.enabled || phase != MeshPhase.connected
+                      ? '连接后生效'
+                      : mesh.routes.contains(entry.key)
+                      ? '已接入'
+                      : '等待更新',
+                ),
             ],
           ),
         ],

@@ -234,6 +234,14 @@ enum MeshPhase {
   unreachable,
 }
 
+// 主控站点只接受 /16 到 /30 的私网。拒绝设备 IP、默认路由及未认领的公网段。
+String? _siteRoute(String raw) {
+  final cidr = Ipv4Cidr.parse(raw);
+  if (cidr == null || cidr.prefix < 16 || cidr.prefix > 30) return null;
+  const ranges = [Ipv4Cidr(0x0a000000, 8), Ipv4Cidr(0xac100000, 12), Ipv4Cidr(0xc0a80000, 16)];
+  return ranges.any((r) => r.covers(cidr)) ? cidr.toString() : null;
+}
+
 class MeshState {
   const MeshState({
     this.availability = MeshAvailability.unknown,
@@ -280,6 +288,26 @@ class MeshState {
 
   /// 同网络里别人的设备（主控 `mesh/devices` 的 shared_devices）：只读显示，不算进「我的设备」与在线台数
   final List<MeshDevice> sharedDevices;
+
+  /// 仅共享设备的已批准网段。sites 权限的路由器没有设备 IP，也可以接入。
+  Map<String, MeshDevice> get sharedRoutes {
+    if (accessScope != 'sites' && accessScope != 'full') return const {};
+    return {
+      for (final d in sharedDevices)
+        for (final raw in d.routes)
+          ?_siteRoute(raw): d,
+    };
+  }
+
+  /// 注册应答只有自己的站点，不能用它覆盖已经从设备列表取得的共享网段。
+  List<String> siteRoutes({List<MeshSite>? own}) {
+    final routes = {
+      for (final site in own ?? sites)
+        ?_siteRoute(site.advertised),
+      ...sharedRoutes.keys,
+    };
+    return routes.toList()..sort();
+  }
 
   /// 访问范围（主控 `mesh/status` 的 access_scope：servers / sites / full；旧主控没有 = 空，不显示）
   final String accessScope;
@@ -550,12 +578,12 @@ class MeshController extends Notifier<MeshState> {
       status = await client.meshStatus(token);
     } catch (e) {
       commonPrint.log('喵窝：问主控失败 $e');
-      if (_token != token) return;
+      if (!_currentPanel(client, token)) return;
       final text = await _onApiError(e, client, token, recheck: false);
       state = state.copyWith(panelError: text);
       return;
     }
-    if (_token != token) return;
+    if (!_currentPanel(client, token)) return;
     _apiOk();
     if (!_applyStatus(status)) return;
     final before = _mesh;
@@ -574,7 +602,18 @@ class MeshController extends Notifier<MeshState> {
   /// 把 status 的回答写进状态。不可用（不在名单 / 主控关了 / 启动中）时清掉设备、站点与共享设备，返回 false。
   bool _applyStatus(MeshPanelStatus status) {
     _statusAt = DateTime.now();
+    final accessChanged = status.accessScope != state.accessScope || status.joinedAdmin != state.joinedAdmin;
+    final revoke = accessChanged && (_lastStatus != null || status.accessScope == 'servers');
     _lastStatus = status;
+    if (revoke || !status.available) {
+      _deviceRequest++;
+      state = state.copyWith(sharedDevices: const []);
+      final remaining = status.available ? state.siteRoutes() : const <String>[];
+      if (status.reason != 'starting' && !listEquals(remaining, _mesh.routes)) {
+        _updateMesh((m) => m.copyWith(routes: remaining));
+        if (_mesh.enabled) _reapplyLater('喵窝访问范围变化');
+      }
+    }
     state = state.copyWith(
       clearPanelError: true,
       accessScope: status.accessScope,
@@ -638,7 +677,7 @@ class MeshController extends Notifier<MeshState> {
   Future<void> _recheckStatus(PanelClient client, String token) async {
     try {
       final status = await client.meshStatus(token);
-      if (_token != token) return;
+      if (!_currentPanel(client, token)) return;
       _apiOk();
       _applyStatus(status);
       if (status.available) _updateMesh((m) => m.copyWith(panelReason: '', panelMessage: ''));
@@ -648,20 +687,24 @@ class MeshController extends Notifier<MeshState> {
   }
 
   MeshPanelStatus? _lastStatus;
+  int _deviceRequest = 0;
+
+  bool _currentPanel(PanelClient client, String token) => _token == token && ref.read(panelClientProvider) == client;
 
   Future<void> _refreshDevices(PanelClient client, String token, {bool reapplyIfChanged = false}) async {
+    final request = ++_deviceRequest;
     _devicesTriedAt = DateTime.now();
     final MeshDeviceList list;
     try {
       list = await client.meshDevices(token);
     } catch (e) {
       commonPrint.log('喵窝：拉设备列表失败 $e');
-      if (_token != token) return;
+      if (request != _deviceRequest || !_currentPanel(client, token)) return;
       final text = await _onApiError(e, client, token);
       state = state.copyWith(panelError: text);
       return;
     }
-    if (_token != token) return;
+    if (request != _deviceRequest || !_currentPanel(client, token)) return;
     _apiOk();
     // 共享设备按本次应答整份替换：管理员收紧访问范围后，旧条目要消失
     state = state.copyWith(
@@ -674,7 +717,7 @@ class MeshController extends Notifier<MeshState> {
     );
     var changed = reapplyIfChanged;
     if (_mesh.enabled && list.complete) {
-      final routes = [for (final s in list.sites) s.advertised];
+      final routes = state.siteRoutes();
       if (!listEquals(routes, _mesh.routes)) {
         _updateMesh((m) => m.copyWith(routes: routes));
         changed = true;
@@ -746,7 +789,7 @@ class MeshController extends Notifier<MeshState> {
             hostname: hostname,
             controlUrl: (status?.controlUrl ?? '').isNotEmpty ? status!.controlUrl : m.controlUrl,
             magicDns: status?.magicDns ?? m.magicDns,
-            routes: [for (final s in state.sites) s.advertised],
+            routes: state.siteRoutes(),
           ),
         );
         if (_mesh.controlUrl.isEmpty) {
@@ -827,7 +870,8 @@ class MeshController extends Notifier<MeshState> {
     state = const MeshState();
     _statusAt = null;
     _lastStatus = null;
-    _updateMesh((m) => m.copyWith(enabled: false, panelReason: null, panelMessage: ''));
+    _deviceRequest++;
+    _updateMesh((m) => m.copyWith(enabled: false, routes: const [], panelReason: null, panelMessage: ''));
     if (wasOn) _reapplyLater('退出登录，关掉喵窝');
   }
 
@@ -948,13 +992,14 @@ class MeshController extends Notifier<MeshState> {
         version: _appVersion,
         previousNodeId: previous,
       );
+      if (!_currentPanel(client, token) || _lastStatus?.available != true) return false;
       meshRuntime.setAuthKey(r.authKey);
       _updateMesh(
         (m) => m.copyWith(
           hostname: hostname,
           controlUrl: r.controlUrl.isNotEmpty ? r.controlUrl : m.controlUrl,
           magicDns: r.magicDns.isNotEmpty ? r.magicDns : m.magicDns,
-          routes: r.sites.isEmpty ? m.routes : [for (final s in r.sites) s.advertised],
+          routes: r.sites.isEmpty ? m.routes : state.siteRoutes(own: r.sites),
         ),
       );
       if (r.sites.isNotEmpty) state = state.copyWith(sites: r.sites);
