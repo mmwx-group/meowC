@@ -480,47 +480,70 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage> with TickerProviderSt
     if (twoPane) {
       final selectedName = ref.watch(selectedGroupProvider);
       final selected = groups.firstWhereOrNull((g) => g.name == selectedName) ?? groups.first;
+      final windows = Theme.of(context).platform == TargetPlatform.windows;
+      // Windows 的滚动条画在视口内。把两栏之间和页面外侧的留白分给滚动条，卡片宽度不随滚动变化。
+      const gap = 14.0;
+      final gutter = windows ? gap : 0.0;
+      // Windows 标题栏已放下页面操作，组数只占左栏，右侧组名与当前节点从同一高度开始。
+      final titleOnLeft = windows && DesktopPageToolbar.visible(context);
+      final list = ListView.separated(
+        padding: EdgeInsetsDirectional.only(end: gutter, bottom: pad.bottom),
+        itemCount: groups.length,
+        separatorBuilder: (_, _) => SizedBox(height: windows ? 9 : 3),
+        itemBuilder: (_, i) => M3SegmentSlot(
+          index: i,
+          count: groups.length,
+          child: GroupCard(
+            group: groups[i],
+            selected: groups[i].name == selected.name,
+            onTap: () {
+              if (groups[i].name != selected.name) MeowHaptics.select();
+              ref.read(selectedGroupProvider.notifier).state = groups[i].name;
+            },
+          ),
+        ),
+      );
+      final left = titleOnLeft
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FittedBox(fit: BoxFit.scaleDown, child: title),
+                const SizedBox(height: 10),
+                Expanded(child: list),
+              ],
+            )
+          : list;
+      final right = _GroupPage(group: selected, size: size, bottom: listPad.bottom, gutter: gutter);
+      Widget panes(double width) => Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(width: width + gutter, child: left),
+          if (!windows) const SizedBox(width: gap),
+          Expanded(child: right),
+        ],
+      );
       return Padding(
-        padding: pad.copyWith(bottom: 0),
+        padding: pad.copyWith(right: pad.right - gutter, bottom: 0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            title,
-            const SizedBox(height: 12),
+            if (!titleOnLeft) ...[title, const SizedBox(height: 12)],
             Expanded(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(
-                    width: 250,
-                    child: ListView.separated(
-                      padding: EdgeInsets.only(bottom: pad.bottom),
-                      itemCount: groups.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 3),
-                      itemBuilder: (_, i) => M3SegmentSlot(
-                        index: i,
-                        count: groups.length,
-                        child: GroupCard(
-                          group: groups[i],
-                          selected: groups[i].name == selected.name,
-                          onTap: () {
-                            if (groups[i].name != selected.name) MeowHaptics.select();
-                            ref.read(selectedGroupProvider.notifier).state = groups[i].name;
-                          },
-                        ),
+              child: windows
+                  ? ScrollbarTheme(
+                      data: ScrollbarTheme.of(context).copyWith(
+                        thickness: const WidgetStatePropertyAll(6),
+                        crossAxisMargin: 4,
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: _GroupPage(
-                      group: selected,
-                      size: size,
-                      bottom: listPad.bottom,
-                    ),
-                  ),
-                ],
-              ),
+                      child: LayoutBuilder(
+                        builder: (context, c) {
+                          final font = MediaQuery.textScalerOf(context).scale(MeowFont.callout);
+                          final minWidth = (176 + 6 * font).clamp(250.0, 304.0);
+                          return panes(((c.maxWidth - gutter) / 3).clamp(minWidth, 304.0));
+                        },
+                      ),
+                    )
+                  : panes(250),
             ),
           ],
         ),
@@ -557,9 +580,10 @@ class _ProxiesPageState extends ConsumerState<ProxiesPage> with TickerProviderSt
 
 /// 宽屏右栏：当前组的摘要卡 + 懒加载节点网格（WNodes 的小一号格子）；滚动位置按组记。
 class _GroupPage extends StatelessWidget {
-  const _GroupPage({required this.group, required this.size, required this.bottom});
+  const _GroupPage({required this.group, required this.size, required this.bottom, required this.gutter});
   final Group group;
   final NodeCardSize size;
+  final double gutter;
 
   /// 底部留白。
   final double bottom;
@@ -569,9 +593,14 @@ class _GroupPage extends StatelessWidget {
     return CustomScrollView(
       key: PageStorageKey('group-${group.name}'),
       slivers: [
-        SliverToBoxAdapter(child: GroupSummary(group: group, wide: true)),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsetsDirectional.only(end: gutter),
+            child: GroupSummary(group: group, wide: true),
+          ),
+        ),
         SliverPadding(
-          padding: EdgeInsets.only(top: 10, bottom: bottom),
+          padding: EdgeInsetsDirectional.only(top: 10, end: gutter, bottom: bottom),
           sliver: NodeSliverGrid(group: group, size: size, dense: true),
         ),
       ],
