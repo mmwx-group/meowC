@@ -349,6 +349,18 @@ class PanelClient {
   /// 扫码登录：一次性码，无 token
   Future<LoginResult> loginQr(String code) async => _loginResult(await rpc('/login/qr', payload: {'code': code}));
 
+  /// 现签一个一次性登录码（5 分钟内有效、用一次就作废），拼成主控登录二维码的同一格式：给电视用，电视照扫码登录走。
+  /// 新主控会按角色给出该连的地址（`host`），老主控只回登录码。
+  Future<String> loginLink(String token) async {
+    final r = await rpc('/user/qr-login/create', token: token);
+    if (r['success'] == false || r['error'] != null) throw PanelException(_error(r) ?? '申请登录码失败');
+    final code = r['code']?.toString().trim() ?? '';
+    if (code.isEmpty) throw PanelException(_error(r) ?? '主控没有给出登录码，请先更新主控');
+    final target = r['host'] == null ? base : panelLoginBase(r['host'].toString());
+    if (target == null) throw const PanelException('主控给出的登录地址不对');
+    return 'miaomiaowu://login?host=${Uri.encodeComponent(target)}&code=${Uri.encodeComponent(code)}';
+  }
+
   LoginResult _loginResult(Map<String, dynamic> r) {
     if (r['requires_2fa'] == true) {
       return LoginNeeds2FA(r['two_factor_token']?.toString() ?? '');

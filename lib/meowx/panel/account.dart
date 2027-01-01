@@ -136,6 +136,18 @@ class AccountActions {
     await afterLogin();
   }
 
+  /// 给电视的一次性登录码链接（见 [PanelClient.loginLink]）。
+  Future<String> tvLoginLink() async {
+    final token = _account.token;
+    try {
+      return await _client().loginLink(token);
+    } catch (e) {
+      if (!isUnauthorizedError(e)) rethrow;
+      if (_account.token == token) sessionExpired();
+      throw const PanelException('登录已过期，请先在手机上重新登录');
+    }
+  }
+
   Future<void> _store(String base, LoginSuccess ok) async {
     _pending2fa = null;
     _update((a) => a.copyWith(host: base, token: ok.token, nickname: ok.nickname, avatarUrl: ok.avatarUrl));

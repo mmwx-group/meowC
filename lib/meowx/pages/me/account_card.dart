@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../panel/account.dart';
 import '../../panel/avatar_cache.dart';
 import '../../panel/client.dart';
+import '../../panel/tv_pair.dart';
 import '../../state/meow_settings.dart';
 import '../../theme/m3.dart';
 import '../../theme/m3_kit.dart';
@@ -14,6 +15,7 @@ import '../../theme/meow_dialog.dart';
 import '../../theme/tokens.dart';
 import '../../theme/widgets.dart';
 import '../scan/scan_page.dart';
+import 'tv_send_dialog.dart';
 
 /// 账户头像（网络图）的解码宽度上限，见 [AccountCard] 里的用处。
 const _avatarCacheWidth = 720;
@@ -221,25 +223,35 @@ class _CachedAvatarState extends State<_CachedAvatar> {
   );
 }
 
-/// 扫一扫：MeowX 登录码 → 登录；订阅链接 → 导入。
+/// 扫一扫：MeowX 登录码 → 登录；订阅链接 → 导入；电视上的二维码 → 选要发给电视的东西。
 Future<void> scanLoginOrSubscription(
   BuildContext context,
   WidgetRef ref, {
   required void Function(Object) onError,
 }) async {
   final code = await BaseNavigator.push<String>(context, const MeowScanPage());
-  if (code == null || code.isEmpty) return;
-  final link = Uri.tryParse(code) == null ? null : parseLoginLink(Uri.parse(code));
+  if (!context.mounted || code == null || code.isEmpty) return;
   try {
-    if (link != null) {
-      await ref.read(accountActionsProvider).loginWithCode(host: link.base, code: link.code);
-    } else if (code.startsWith('http')) {
-      await globalState.appController.addProfileFormURL(code);
-    } else {
-      throw const PanelException('二维码不是 MeowX 登录码或订阅链接');
-    }
+    await handleScannedCode(context, ref, code);
   } catch (e) {
-    onError(e);
+    if (context.mounted) onError(e);
+  }
+}
+
+/// 相机和相册共用同一入口。电视配对只打开确认框，不能覆盖手机当前登录。
+Future<void> handleScannedCode(BuildContext context, WidgetRef ref, String code) async {
+  if (TvInvite.matches(code)) {
+    await showTvSendDialog(context, TvInvite.parse(code));
+    return;
+  }
+  final uri = Uri.tryParse(code);
+  final link = uri == null ? null : parseLoginLink(uri);
+  if (link != null) {
+    await ref.read(accountActionsProvider).loginWithCode(host: link.base, code: link.code);
+  } else if (code.startsWith('http')) {
+    await globalState.appController.addProfileFormURL(code);
+  } else {
+    throw const PanelException('请扫描 MeowX 登录码、订阅二维码或电视配对码');
   }
 }
 

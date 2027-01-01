@@ -11,7 +11,7 @@ import '../../theme/m3.dart';
 import '../../theme/m3_kit.dart';
 
 /// 扫码页（M3 改版后我们自己的一份，取代 Bettbox 的 `lib/pages/scan.dart`）：扫到的原文交回调用方
-/// （登录码 `miaomiaowu://…` / 订阅链接由调用方各自解析）；相册选图同样交回。
+/// （登录码 `miaomiaowu://…` / 订阅链接 / 电视配对码由调用方各自解析）；相册选图同样交回。
 /// 权限与相机起停的逻辑照搬原页（含 MeowX 在原页上修过的两处：没授权过时主动申请一次；
 /// 申请授权那次启动的相机先停掉、等扫码组件挂上再正式启动，否则第一次打开对准了也识别不到）。
 class MeowScanPage extends StatefulWidget {
@@ -181,7 +181,7 @@ class _MeowScanPageState extends State<MeowScanPage> with WidgetsBindingObserver
               right: 24,
               top: scanWindow.bottom + 24,
               child: const Text(
-                '对准 MeowX 登录码或订阅二维码',
+                '对准 MeowX 登录码、订阅二维码或电视配对码',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600),
               ),
