@@ -470,11 +470,15 @@ void main() {
       expect(find.text('访问范围：服务器 + 管理员站点'), findsOneWidget);
       expect(find.widgetWithText(MeRow, '设备上限'), findsOneWidget);
       expect(find.text('不限'), findsOneWidget);
-      // 站点路由器：「站点 · 主人」+ 网段，点了不复制
-      expect(find.text('站点 · boss'), findsOneWidget);
-      expect(find.text('192.168.9.0/24 · 10.9.0.0/24'), findsOneWidget);
-      final row = find.ancestor(of: find.text('站点 · boss'), matching: find.byType(MeRow));
-      expect(tester.widget<MeRow>(row).onTap, isNull);
+      // 站点路由器按获准网段逐行展示，保留归属与状态，不能当设备地址复制。
+      expect(find.text('共享网段'), findsOneWidget);
+      expect(find.text('boss · boss-router'), findsNWidgets(2));
+      for (final route in ['192.168.9.0/24', '10.9.0.0/24']) {
+        final row = tester.widget<MeRow>(find.widgetWithText(MeRow, route));
+        expect(row.subtitle, 'boss · boss-router');
+        expect(row.onTap, isNull);
+      }
+      expect(copied, isEmpty);
       // 可用服务器
       expect(find.text('可经喵窝连接的服务器'), findsOneWidget);
       await tester.tap(find.text('香港 01'));
